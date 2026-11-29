@@ -81,11 +81,25 @@ and the day.
 
 ### Defences against bad data
 
-- Every quote is checked again on the cited page by the aggregator before an item enters the feed.
-- A "not affected" item needs two or more distinct contributors that agree, or a checked quote on the vendor's own
-  domain. The same line with opposite verdicts is held back and listed for the reviewer.
-- A person reviews every change to the feed before it is released, and only a signed feed is used.
-- Receiving boxes never close a finding on community data: a shared "not affected" waits for a person to confirm.
+The aggregator is `cmd/vedette-feed` in the Vedette repository, pinned by commit in the workflow. It reads every
+submission strictly (exact field names, the box's own validation), fetches each cited page from GitHub's runners
+(HTTPS, public addresses only, every redirect checked, size and time caps, a few pages per registrable domain per run)
+and checks the quote with the same code a box uses.
+
+- **"Affected" with a checked quote** enters the feed for the versions its ranges or line state.
+- **Anything that would make a version not affected** (a "not affected" item, and an "affected" or "fixed" item whose
+  ranges end or that speaks for a whole line) needs one of:
+  - two or more distinct contributors of the same month that agree, counted only on pages a receiving box can check
+    again and nobody can write to: the CVE record itself, or a page of the project the record references;
+  - a checked quote that names the CVE on the vendor's own site (the registrable domain of the vendor or of the
+    record's CNA; code hosts and package registries match by project path).
+  Pages anyone can write (issue trackers, bug and ticket systems, mailing list archives, forums, blogs, free hosting
+  subdomains) never count.
+- The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run.
+- A person reviews every change before it is released. The summary lists items that would make a version not affected
+  first, with their contributor count, the days they were sent and whether the copies are identical.
+- Only a signed feed is used, and receiving boxes never close a finding on community data: a shared "not affected"
+  waits for a person to confirm.
 
 ## Layout
 
@@ -155,8 +169,8 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
 5. The relay token: a fine-grained personal access token, repository access "Only select repositories" with only
    this repository, permission Contents: Read and write, nothing else, with an expiry date. Store it only with
    `wrangler secret put GITHUB_TOKEN`; renew it before it expires.
-6. Set `VEDETTE_FEED_COMMIT` in `.github/workflows/aggregate.yml` to the Vedette commit whose `cmd/vedette-feed`
-   aggregates; until then the workflow stops with an error.
+6. To move to a newer aggregator, change `VEDETTE_FEED_COMMIT` (and `GO_VERSION` with it) in
+   `.github/workflows/aggregate.yml` through a pull request.
 
 ## Tests
 

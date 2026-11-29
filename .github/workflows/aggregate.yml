@@ -18,9 +18,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # PLACEHOLDER: the full 40-character commit of the Vedette repository whose cmd/vedette-feed this workflow runs.
-  # The run fails until it is set. Bump GO_VERSION with it to the go line of that commit's go.mod.
-  VEDETTE_FEED_COMMIT: "0000000000000000000000000000000000000000"
+  # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
+  # that commit's go.mod.
+  VEDETTE_FEED_COMMIT: "f85de35a34baffad8e545f8a32b08106ab467485"
   GO_VERSION: "1.26.11"
 
 jobs:
