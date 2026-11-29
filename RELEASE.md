@@ -26,7 +26,8 @@ What a box checks, in this order:
 You need minisign 0.12, Node.js 20 or newer, the GitHub CLI and the minisign secret key that signs Vedette
 releases (key id `7B78764E550D48D0`, the key in use, never the offline backup key).
 
-1. **Review and merge** the `feed-update` pull request. Read the summary: new and changed items, conflicts held
+1. **Open, review and merge** the proposed feed: `gh pr create --base main --head feed-update --title "Update the
+   research feed" --body-file <(git show origin/feed-update:SUMMARY.md)` (or update the open one). Read the summary: new and changed items, conflicts held
    back. Open a sample of cited pages, and every page on a domain you do not recognise, and check that the quote is
    there and says what the item says.
 
