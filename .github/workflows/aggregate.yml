@@ -9,8 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # push the feed-update branch
-  pull-requests: write # open or update its pull request
+  contents: write # push the feed-update branch (a maintainer opens the pull request from it: RELEASE.md)
 
 # One run at a time. A push during a run queues one more run (a newer push replaces a queued one), and every run reads
 # all submissions, so nothing is missed while runs never pile up.
@@ -67,28 +66,23 @@ jobs:
             --out feed/research.json \
             --summary ../summary.md
 
-      - name: Open or update the pull request
+      - name: Push the proposed feed to feed-update
         working-directory: feed-main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- feed/research.json; then
-            echo "The feed is unchanged; nothing to propose."
+            echo "The feed is unchanged; nothing to propose." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # A pull request body holds at most 65536 characters.
-          head -c 60000 ../summary.md > ../pr-body.md
           gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # feed-update belongs to this workflow: it is rebuilt from main on every run.
+          # feed-update belongs to this workflow: it is rebuilt from main on every run. The summary travels with it so
+          # the maintainer's pull request (RELEASE.md) shows exactly what this run checked.
           git switch -C feed-update
-          git add feed/research.json
+          head -c 60000 ../summary.md > SUMMARY.md
+          git add feed/research.json SUMMARY.md
           git commit --quiet -m "Update the research feed"
           git push --force origin feed-update
-          pr="$(gh pr list --head feed-update --base main --state open --json number --jq '.[0].number // empty')"
-          if [ -n "$pr" ]; then
-            gh pr edit "$pr" --body-file ../pr-body.md
-          else
-            gh pr create --base main --head feed-update --title "Update the research feed" --body-file ../pr-body.md
-          fi
+          cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"

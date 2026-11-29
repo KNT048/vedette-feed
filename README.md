@@ -13,9 +13,9 @@ Everything shared is a fact about a product, never about the box or the network 
 2. The relay validates every item with the same rules as the box, keeps only the known fields and writes the
    accepted items as one JSON file to the `submissions` branch of this repository.
 3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on each push to `submissions`. It re-fetches
-   every cited page, checks the quote again, groups items that agree and opens (or updates) a pull request from
-   `feed-update` to `main` that changes `feed/research.json`, with a summary of changes and held-back conflicts.
-4. A maintainer reviews and merges the pull request, then signs `research.json` with the Vedette release key on
+   every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
+   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch.
+4. A maintainer opens a pull request from `feed-update`, reviews and merges it, then signs `research.json` with the Vedette release key on
    their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
    reaches the relay or GitHub Actions.
 5. Boxes download `releases/latest/download/research.json` and `research.json.minisig`, verify the signature with
@@ -95,7 +95,7 @@ and the day.
 | `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
-| `.github/workflows/aggregate.yml` | Turns submissions into a pull request that updates the feed |
+| `.github/workflows/aggregate.yml` | Turns submissions into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
 The `submissions` branch holds one file per accepted submission at
@@ -147,9 +147,9 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
 1. Create the public repository and push `main`.
 2. Create the `submissions` branch with no files from `main`:
    `git switch --orphan submissions && git commit --allow-empty -m "Start the submissions branch" && git push origin submissions`.
-3. Settings, Actions, General: allow GitHub Actions to create and approve pull requests (the aggregate workflow
-   opens the pull request with the workflow token).
-4. Rulesets: on `main`, require a pull request with one approval, block force pushes and deletions, and allow no
+3. Settings, Actions, General: workflow permissions "Read repository contents" is enough; the aggregate workflow
+   asks for `contents: write` itself and never opens or approves pull requests.
+4. Rulesets: on `main`, require a pull request (a sole maintainer cannot approve their own; raise it to one approval when there are two), block force pushes and deletions, and allow no
    bypass. The relay's token can write contents, so this is what keeps it (or anyone holding it) away from the
    released feed. On `submissions`, block force pushes and deletions.
 5. The relay token: a fine-grained personal access token, repository access "Only select repositories" with only
