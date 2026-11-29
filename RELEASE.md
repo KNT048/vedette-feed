@@ -1,0 +1,89 @@
+# Releasing the feed
+
+Boxes accept a feed only when its signature verifies with the minisign release keys built into Vedette. The
+signature is made on the maintainer's machine with the Vedette release key, the same key and the same kind of
+statement as Vedette's mitigation packs. The key never goes to GitHub Actions, the relay or this repository.
+
+What a box checks, in this order:
+
+1. It downloads `research.json` and `research.json.minisig` from `releases/latest/download/`.
+2. It reads `version` from the file and rebuilds the statement:
+
+   ```text
+   vedette research feed v1
+   version <version>
+   <SHA-256 of the exact bytes of research.json, lower-case hex> research.json
+   ```
+
+   (three lines, each ending in a newline; no other document the key signs starts with this header).
+3. It verifies the minisign signature over that statement: prehashed (`ED`) signatures only, by the active or the
+   backup release key; the trusted comment is covered by the signature.
+4. It refuses a feed whose version is older than the one it already applied. Versions compare as dotted numbers,
+   so use `YYYY.MM.DD.N`, for example `2026.12.01.1`.
+
+## Steps
+
+You need minisign 0.12, Node.js 20 or newer, the GitHub CLI and the minisign secret key that signs Vedette
+releases (key id `7B78764E550D48D0`, the key in use, never the offline backup key).
+
+1. **Review and merge** the `feed-update` pull request. Read the summary: new and changed items, conflicts held
+   back. Open a sample of cited pages, and every page on a domain you do not recognise, and check that the quote is
+   there and says what the item says.
+
+2. **Take the merged file** and its version:
+
+   ```sh
+   git switch main && git pull --ff-only
+   v="$(node -p 'JSON.parse(require("fs").readFileSync("feed/research.json", "utf8")).version')"
+   gh release view --json tagName --jq .tagName   # the last release: $v must be newer
+   ```
+
+3. **Build the statement** (this signs nothing):
+
+   ```sh
+   work="$(mktemp -d)"
+   cp feed/research.json "$work/research.json"
+   node scripts/statement.mjs "$work/research.json" > "$work/research.statement"
+   cat "$work/research.statement"
+   ```
+
+4. **Sign the statement** with the release key; minisign asks for the key's passphrase:
+
+   ```sh
+   minisign -S -s <path to the release minisign secret key> \
+     -m "$work/research.statement" -x "$work/research.json.minisig" \
+     -t "file:research.json version:$v"
+   ```
+
+5. **Verify before publishing**, with the public half of the same key (as listed in Vedette's
+   `internal/release/keys.go`):
+
+   ```sh
+   minisign -V -P RWTQSA1VTnZ4e4eM2iBmUKE1/t5l9pmrScK2+wR/EohjSfFEZQ8VwT/m \
+     -m "$work/research.statement" -x "$work/research.json.minisig"
+   sed -n 2p "$work/research.json.minisig" | base64 -d | head -c 2; echo   # must print ED
+   ```
+
+6. **Publish** the exact file and its signature as a release (the tag is the version):
+
+   ```sh
+   gh release create "$v" "$work/research.json" "$work/research.json.minisig" \
+     --target "$(git rev-parse HEAD)" --title "Research feed $v" --notes "Research feed $v" --latest
+   ```
+
+7. **Check what boxes will download**:
+
+   ```sh
+   curl -sSL "https://github.com/KNT048/vedette-feed/releases/latest/download/research.json" | shasum -a 256
+   ```
+
+   The hash must be the one on the third line of the statement. Then delete `$work`.
+
+Never replace the assets of a published release: publish a new version instead. A pre-release or a draft is not
+"latest", so boxes ignore it until it is published as the latest release.
+
+## When the release key changes
+
+Boxes trust only the keys compiled into the Vedette version they run. Sign the feed with whichever key signs
+Vedette releases at the time, and follow Vedette's own key rotation procedure (`docs/RELEASE_KEYS.md` in the
+Vedette repository) for the switch.

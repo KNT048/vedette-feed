@@ -1,0 +1,178 @@
+# Vedette research feed
+
+Vedette boxes research which product versions a CVE affects: they read the public advisory, quote the sentence
+that states the versions and check that the quote is really on the page. This repository shares those results
+between boxes, so that a box can use another box's checked reading of a product instead of researching it again.
+
+Everything shared is a fact about a product, never about the box or the network that produced it.
+
+## How it works
+
+1. A box sends at most one submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of research
+   items, each a checked statement about one CVE and one product.
+2. The relay validates every item with the same rules as the box, keeps only the known fields and writes the
+   accepted items as one JSON file to the `submissions` branch of this repository.
+3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on each push to `submissions`. It re-fetches
+   every cited page, checks the quote again, groups items that agree and opens (or updates) a pull request from
+   `feed-update` to `main` that changes `feed/research.json`, with a summary of changes and held-back conflicts.
+4. A maintainer reviews and merges the pull request, then signs `research.json` with the Vedette release key on
+   their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
+   reaches the relay or GitHub Actions.
+5. Boxes download `releases/latest/download/research.json` and `research.json.minisig`, verify the signature with
+   the release keys built into Vedette, and only then read the feed.
+
+## The data contract
+
+A submission is `POST /v1/submit` with `Content-Type: application/json`, at most 256 KiB:
+
+```json
+{
+  "schema": "vedette.research.v1",
+  "contributor": "c-abcdefghijklmnopqrstuv",
+  "box_version": "0.1.12",
+  "items": [
+    {
+      "cve": "CVE-2014-6278",
+      "product": { "cpe": "cpe:2.3:a:gnu:bash", "purl": "pkg:generic/bash" },
+      "line": "5.3",
+      "verdict": "not_affected",
+      "scope": { "fixed_in": "4.3.30", "introduced": "", "last_affected": "", "note": "later train than every stated fix" },
+      "basis": "inferred",
+      "url": "https://bugzilla.redhat.com/show_bug.cgi?id=1147414",
+      "quote": "This parser bug was corrected upstream in bash 4.3p30.",
+      "quote_check": "tool",
+      "model": "gpt-4o",
+      "researched_at": "2026-11-28",
+      "ranges": [{ "introduced": "0", "fixed": "4.3.30" }],
+      "applies_to": "line",
+      "reason": "released_after_fix",
+      "record_modified": "2026-11-20T10:15:00Z",
+      "page_fetched": "2026-11-28",
+      "line_rule": 1
+    }
+  ]
+}
+```
+
+- `contributor` is random, derived from nothing on the box, and changes on the first day of every month. It only
+  lets the aggregator count how many distinct boxes agree.
+- `product` is a standard identifier (a CPE 2.3 vendor:product or a package URL without version), never the name
+  a box gives a device.
+- `ranges` and `applies_to` make an item reusable for any version: a receiving box applies it only when its own
+  version is inside the stated ranges, or on the same release line.
+- `url` must be an https address of a public DNS name; `quote` is at most 300 characters with no control or
+  direction-changing characters. Every rule (caps, patterns, dates) is the one in Vedette's reference
+  implementation, package `core/communityfeed`. The shared vectors in
+  [testdata/item-vectors.json](testdata/item-vectors.json) pin the relay and that implementation together.
+- An item with any field outside this list, at any level, is rejected.
+
+Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}]}`; `400` when the submission as a whole
+is malformed; `413` over 256 KiB; `429` over the daily limit; `503` when the relay cannot store it (the box tries
+again the next day).
+
+### Never collected
+
+The installed version, device names, addresses, MAC addresses or host names, user or organisation names, keys,
+tokens, prompts, page text, quotes the box did not find, and "not sure" answers have no field in the schema, so
+they cannot be sent. The relay sees the client's IP address, as every web server does, but does not store it:
+the daily rate limit is counted under `HMAC-SHA256(secret salt, address | day)`, a key that expires after two
+days. The relay writes no logs, and the committed files carry only the validated fields, a fixed bot identity
+and the day.
+
+### Defences against bad data
+
+- Every quote is checked again on the cited page by the aggregator before an item enters the feed.
+- A "not affected" item needs two or more distinct contributors that agree, or a checked quote on the vendor's own
+  domain. The same line with opposite verdicts is held back and listed for the reviewer.
+- A person reviews every change to the feed before it is released, and only a signed feed is used.
+- Receiving boxes never close a finding on community data: a shared "not affected" waits for a person to confirm.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
+| `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
+| `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
+| `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
+| `.github/workflows/aggregate.yml` | Turns submissions into a pull request that updates the feed |
+| `.github/workflows/test.yml` | Relay tests and the shared vectors |
+
+The `submissions` branch holds one file per accepted submission at
+`submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`.
+
+## Running the relay
+
+### Capacity on the free plan
+
+- Workers KV allows 1,000 writes a day. Each accepted submission costs one KV write (its rate-limit counter) and
+  one GitHub commit, so the relay accepts at most about 1,000 submissions a day. Past the quota the KV write
+  fails and the relay answers `503`; boxes try again the next day. Rejected and rate-limited submissions cost no
+  write.
+- 100,000 requests a day and 10 ms of CPU per request: validating a full 256 KiB submission takes a few
+  milliseconds.
+- KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
+  more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
+  aggregator's agreement rules absorb.
+
+When it grows: the Workers Paid plan (USD 5 a month) raises KV writes to a million a month; a Durable Object gives
+exact counters if the limit must be strict; and past roughly a thousand commits a day the relay should batch many
+submissions into one commit (for example through a queue that flushes hourly) instead of one commit each.
+
+### Deploy
+
+You need a Cloudflare account and the GitHub repository set up as below.
+
+```sh
+cd relay
+npx wrangler@4.169.0 login
+npx wrangler@4.169.0 kv namespace create RATE_KV   # put the printed id into wrangler.toml
+npx wrangler@4.169.0 secret put GITHUB_TOKEN       # the fine-grained token below
+openssl rand -hex 32 | npx wrangler@4.169.0 secret put RATE_SALT
+npx wrangler@4.169.0 deploy
+```
+
+The relay is then at `https://vedette-feed-relay.<account subdomain>.workers.dev/v1/submit` (or a custom domain
+added in the Cloudflare dashboard). Its base address, without `/v1/submit`, is what an administrator enters as the
+relay address in Vedette. Logs and traces are off in `wrangler.toml`; keep them off.
+
+To try it, a box-shaped request (expect `202` and a new file on `submissions`):
+
+```sh
+curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json https://<relay host>/v1/submit
+```
+
+### GitHub repository settings
+
+1. Create the public repository and push `main`.
+2. Create the `submissions` branch with no files from `main`:
+   `git switch --orphan submissions && git commit --allow-empty -m "Start the submissions branch" && git push origin submissions`.
+3. Settings, Actions, General: allow GitHub Actions to create and approve pull requests (the aggregate workflow
+   opens the pull request with the workflow token).
+4. Rulesets: on `main`, require a pull request with one approval, block force pushes and deletions, and allow no
+   bypass. The relay's token can write contents, so this is what keeps it (or anyone holding it) away from the
+   released feed. On `submissions`, block force pushes and deletions.
+5. The relay token: a fine-grained personal access token, repository access "Only select repositories" with only
+   this repository, permission Contents: Read and write, nothing else, with an expiry date. Store it only with
+   `wrangler secret put GITHUB_TOKEN`; renew it before it expires.
+6. Set `VEDETTE_FEED_COMMIT` in `.github/workflows/aggregate.yml` to the Vedette commit whose `cmd/vedette-feed`
+   aggregates; until then the workflow stops with an error.
+
+## Tests
+
+```sh
+cd relay && node --test
+```
+
+The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared
+vectors, extra fields at every level, the body cap, the daily limit per address and per IPv6 /64, that no address
+reaches a file or a KV key, cited-page rules, quotes, ranges, normalisation and GitHub failures.
+
+## Licence
+
+The feed data (`feed/`, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
+under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
+conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
+address accompanies it, included as a citation; the page's own terms still apply to it.
+
+The code (`relay/`, `scripts/`, `.github/`) is licensed under the [Apache License 2.0](LICENSE), as Vedette is.

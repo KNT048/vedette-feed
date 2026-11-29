@@ -1,0 +1,94 @@
+name: Aggregate submissions
+
+# Every accepted submission the relay writes is a commit on the submissions branch. This workflow turns them into a
+# pull request against main that changes feed/research.json; a maintainer reviews and merges it, then signs and
+# releases the feed on their own machine (RELEASE.md). No signing key is ever available here.
+on:
+  push:
+    branches: [submissions]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the feed-update branch
+  pull-requests: write # open or update its pull request
+
+# One run at a time. A push during a run queues one more run (a newer push replaces a queued one), and every run reads
+# all submissions, so nothing is missed while runs never pile up.
+concurrency:
+  group: aggregate
+  cancel-in-progress: false
+
+env:
+  # PLACEHOLDER: the full 40-character commit of the Vedette repository whose cmd/vedette-feed this workflow runs.
+  # The run fails until it is set. Bump GO_VERSION with it to the go line of that commit's go.mod.
+  VEDETTE_FEED_COMMIT: "0000000000000000000000000000000000000000"
+  GO_VERSION: "1.26.11"
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check the aggregator pin
+        run: |
+          if ! [[ "$VEDETTE_FEED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || [[ "$VEDETTE_FEED_COMMIT" =~ ^0+$ ]]; then
+            echo "::error::VEDETTE_FEED_COMMIT is still a placeholder: set it to a commit of the Vedette repository that has cmd/vedette-feed"
+            exit 1
+          fi
+
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: feed-main
+          persist-credentials: false # the aggregator runs with no token on disk; the last step authenticates the push
+
+      - name: Check out the submissions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: submissions
+          path: feed-submissions
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      # The aggregator is pinned by commit and its module is verified against the Go checksum database. It validates
+      # every item with the box's own rules, re-fetches each cited page and checks the quote, groups agreeing boxes,
+      # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts).
+      - name: Aggregate
+        working-directory: feed-main
+        run: |
+          mkdir -p ../feed-submissions/submissions
+          go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
+            --submissions ../feed-submissions/submissions \
+            --out feed/research.json \
+            --summary ../summary.md
+
+      - name: Open or update the pull request
+        working-directory: feed-main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- feed/research.json; then
+            echo "The feed is unchanged; nothing to propose."
+            exit 0
+          fi
+          # A pull request body holds at most 65536 characters.
+          head -c 60000 ../summary.md > ../pr-body.md
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # feed-update belongs to this workflow: it is rebuilt from main on every run.
+          git switch -C feed-update
+          git add feed/research.json
+          git commit --quiet -m "Update the research feed"
+          git push --force origin feed-update
+          pr="$(gh pr list --head feed-update --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file ../pr-body.md
+          else
+            gh pr create --base main --head feed-update --title "Update the research feed" --body-file ../pr-body.md
+          fi

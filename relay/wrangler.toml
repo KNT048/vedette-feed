@@ -1,0 +1,30 @@
+# Cloudflare Worker: the research feed relay (free plan).
+# Secrets are set with `wrangler secret put` and never committed:
+#   GITHUB_TOKEN  fine-grained token, repository access: only the feed repository, permission Contents: read and write
+#   RATE_SALT     at least 32 random hex characters (`openssl rand -hex 32`); rotating it resets the day's counters
+name = "vedette-feed-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+send_metrics = false
+
+# No logs and no traces: payloads and client addresses are never recorded.
+logpush = false
+
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+
+[vars]
+FEED_REPO = "KNT048/vedette-feed"
+FEED_BRANCH = "submissions"
+RATE_LIMIT_PER_DAY = "4"
+
+# Daily counters keyed by HMAC(RATE_SALT, address|day); each expires after two days.
+# Replace the id with the one `wrangler kv namespace create RATE_KV` prints.
+[[kv_namespaces]]
+binding = "RATE_KV"
+id = "00000000000000000000000000000000"
