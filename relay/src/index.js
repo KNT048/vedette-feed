@@ -191,7 +191,10 @@ function hex(b) {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+// base64 uses the runtime's native encoder: building a string from a 256 KiB body one char code at a time costs
+// about 10 ms of CPU, the whole budget of the free plan. The loop below only serves runtimes without it.
 function base64(bytes) {
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
