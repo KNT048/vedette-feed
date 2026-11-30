@@ -123,6 +123,21 @@ test("a valid submission is written once, with exactly the validated fields", as
   assert.ok(call.url.endsWith(`-${digest.slice(0, 8)}.json`));
 });
 
+test("the written content is the same with and without the runtime's native base64 encoder", async () => {
+  const items = Array.from({ length: 300 }, (_, i) => item({ cve: `CVE-2024-${10000 + i}`, quote: "é ünïcode ✓ " + "q".repeat(200) }));
+  await send(submission(items));
+  const native = Object.getOwnPropertyDescriptor(Uint8Array.prototype, "toBase64");
+  if (native) delete Uint8Array.prototype.toBase64;
+  try {
+    await send(submission(items), { ip: OTHER_IP });
+  } finally {
+    if (native) Object.defineProperty(Uint8Array.prototype, "toBase64", native);
+  }
+  assert.equal(calls.length, 2);
+  assert.equal(JSON.parse(calls[0].init.body).content, JSON.parse(calls[1].init.body).content);
+  assert.deepEqual(written(calls[1]).file, submission(items));
+});
+
 test("an item with an extra field is rejected and never written", async () => {
   const leaky = item({ hostname: "nas01.office", cve: "CVE-2021-44228" });
   const r = await send(submission([item(), leaky]));
