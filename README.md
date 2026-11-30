@@ -123,8 +123,8 @@ The `submissions` branch holds one file per accepted submission at
   one GitHub commit, so the relay accepts at most about 1,000 submissions a day. Past the quota the KV write
   fails and the relay answers `503`; boxes try again the next day. Rejected and rate-limited submissions cost no
   write.
-- 100,000 requests a day and 10 ms of CPU per request: validating a full 256 KiB submission takes a few
-  milliseconds.
+- 100,000 requests a day and 10 ms of CPU per request: handling a full 256 KiB submission (read, validate,
+  encode, rate-limit key) takes about 5 ms in the Workers runtime (`wrangler dev`, median of 25; at most 7 ms).
 - KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
   more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
   aggregator's agreement rules absorb.
