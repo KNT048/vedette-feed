@@ -27,12 +27,27 @@ function item(patch = {}) {
     record_modified: "2026-11-20T10:15:00Z",
     page_fetched: "2026-11-28",
     line_rule: 1,
+    scheme: "dotted/1",
     ...patch,
   };
 }
 
+function question(patch = {}) {
+  return {
+    cve: "CVE-2024-3400",
+    product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os" },
+    line: "10.2",
+    line_rule: 1,
+    cause: "vendor_silent",
+    record_modified: "2026-11-20T10:15:00Z",
+    asked_at: "2026-11-30",
+    ...patch,
+  };
+}
+
+// submission is a body as the reference encoder writes it: items and questions are always present.
 function submission(items, patch = {}) {
-  return { schema: "vedette.research.v1", contributor: CONTRIBUTOR, box_version: "0.1.12", items, ...patch };
+  return { schema: "vedette.research.v1", contributor: CONTRIBUTOR, box_version: "0.1.12", items, questions: [], ...patch };
 }
 
 class FakeKV {
@@ -103,7 +118,7 @@ function written(call) {
 test("a valid submission is written once, with exactly the validated fields", async () => {
   const r = await send(submission([item()]));
   assert.equal(r.status, 202);
-  assert.deepEqual(r.body, { accepted: 1, rejected: [] });
+  assert.deepEqual(r.body, { accepted: 1, rejected: [], questions_accepted: 0, questions_rejected: [] });
   assert.equal(calls.length, 1);
   const call = calls[0];
   assert.equal(call.init.method, "PUT");
@@ -177,8 +192,14 @@ test("schema, contributor, box version and item count are checked", async () => 
     { box_version: "0.1.12 build 7" },
     { box_version: 12 },
     { items: [] },
+    { items: [], questions: null },
+    { items: [], questions: [] },
+    { items: null, questions: [question()] },
     { items: "x" },
     { items: Array.from({ length: 501 }, () => null) },
+    { questions: "x" },
+    { questions: { 0: question() } },
+    { questions: Array.from({ length: 501 }, () => null) },
   ]) {
     const r = await send(submission([item()], patch));
     assert.equal(r.status, 400, JSON.stringify(patch).slice(0, 60));
@@ -325,7 +346,8 @@ test("CVE, CPE and purl type are normalised and duplicates dropped", async () =>
     item({ product: { purl: "pkg:generic/Bash" } }),
   ]));
   assert.equal(r.status, 202);
-  assert.deepEqual(r.body, { accepted: 1, rejected: [{ index: 1, reason: "duplicate of item 0" }, { index: 2, reason: "product.purl" }] });
+  assert.deepEqual(r.body.accepted, 1);
+  assert.deepEqual(r.body.rejected, [{ index: 1, reason: "duplicate of item 0" }, { index: 2, reason: "product.purl" }]);
   assert.equal(written(calls[0]).file.items.length, 1);
 });
 
@@ -387,11 +409,163 @@ test("a relay without its secrets or KV refuses with 503", async () => {
 });
 
 test("the answer is what the box parses", async () => {
-  const r = await send(submission([item(), item({ verdict: "unsure" })]));
+  const r = await send(submission([item(), item({ verdict: "unsure" })], { questions: [question(), question({ cause: "ai_budget" })] }));
   assert.equal(r.status, 202);
-  assert.deepEqual(Object.keys(r.body), ["accepted", "rejected"]);
-  for (const x of r.body.rejected) {
+  // accepted and rejected keep their meaning (items) for a box that reads only them
+  assert.deepEqual(Object.keys(r.body), ["accepted", "rejected", "questions_accepted", "questions_rejected"]);
+  assert.equal(r.body.accepted, 1);
+  assert.equal(r.body.questions_accepted, 1);
+  for (const x of [...r.body.rejected, ...r.body.questions_rejected]) {
     assert.ok(Number.isInteger(x.index));
     assert.ok(x.reason.length <= 64 && /^[ -~]+$/.test(x.reason));
   }
+});
+
+test("items without a valid scheme are rejected", async () => {
+  const { scheme: _, ...noScheme } = item();
+  const r = await send(submission([item(), noScheme, item({ scheme: "Dotted/1" }), item({ scheme: "esxi/1" })]));
+  assert.equal(r.status, 202);
+  assert.equal(r.body.accepted, 2);
+  assert.deepEqual(r.body.rejected, [{ index: 1, reason: "scheme" }, { index: 2, reason: "scheme" }]);
+  assert.deepEqual(written(calls[0]).file.items.map((x) => x.scheme), ["dotted/1", "esxi/1"]);
+});
+
+test("an item whose quote a person checked is refused: a box never sends one", async () => {
+  const r = await send(submission([item({ quote_check: "person" })], { questions: [question()] }));
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body.rejected, [{ index: 0, reason: "quote_check" }]);
+  const { text, file } = written(calls[0]);
+  assert.deepEqual(file.items, []);
+  assert.ok(!text.includes("person"));
+});
+
+test("questions alone are written, with exactly their validated fields", async () => {
+  const qs = [question(), question({ cause: "page_unreadable", product: { purl: "pkg:npm/lodash" }, line: "" })];
+  const r = await send(submission([], { questions: qs }));
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.body, { accepted: 0, rejected: [], questions_accepted: 2, questions_rejected: [] });
+  assert.equal(calls.length, 1);
+  assert.equal(kv.puts.length, 1, "a written submission takes a rate-limit slot");
+  const { file } = written(calls[0]);
+  assert.deepEqual(file, submission([], { questions: qs }));
+  assert.deepEqual(Object.keys(file.questions[0]), ["cve", "product", "line", "line_rule", "cause", "record_modified", "asked_at"]);
+});
+
+test("items and questions are written together in one file", async () => {
+  const r = await send(submission([item()], { questions: [question()] }));
+  assert.equal(r.status, 202);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(written(calls[0]).file, submission([item()], { questions: [question()] }));
+});
+
+test("a submission without the questions field is read as one without questions", async () => {
+  const { questions: _, ...body } = submission([item()]);
+  assert.equal((await send(body)).status, 202);
+  assert.deepEqual(written(calls[0]).file, submission([item()]));
+  assert.equal((await send(submission([item({ line_rule: 2 })], { questions: null }))).status, 202);
+  assert.deepEqual(written(calls[1]).file.questions, []);
+});
+
+test("a question with an extra field at any level is rejected and never written", async () => {
+  const r = await send(submission([], {
+    questions: [
+      question(),
+      question({ installed_version: "10.2.9", cve: "CVE-2021-44228" }),
+      question({ product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os", version: "10.2.9" } }),
+      question({ verdict: "affected" }),
+      question({ CVE: "CVE-2024-3400" }),
+    ],
+  }));
+  assert.equal(r.status, 202);
+  assert.equal(r.body.questions_accepted, 1);
+  assert.deepEqual(r.body.questions_rejected, [
+    { index: 1, reason: "unknown field installed_version" },
+    { index: 2, reason: "unknown field product.version" },
+    { index: 3, reason: "unknown field verdict" },
+    { index: 4, reason: "unknown field CVE" },
+  ]);
+  const { text } = written(calls[0]);
+  assert.ok(!text.includes("10.2.9"));
+  assert.ok(!text.includes("CVE-2021-44228"));
+});
+
+test("only causes about the product's public evidence are accepted", async () => {
+  const fromBox = ["needs_reading", "ai_budget", "needs_person", "version_needed", "identity_unproven", "distro_silent", ""];
+  const onWire = ["vendor_silent", "page_unreadable", "ai_unsure", "pending_nvd"];
+  const r = await send(submission([], { questions: [...onWire, ...fromBox].map((cause) => question({ cause })) }));
+  assert.equal(r.body.questions_accepted, onWire.length);
+  assert.deepEqual(r.body.questions_rejected, fromBox.map((_, i) => ({ index: onWire.length + i, reason: "cause" })));
+  assert.deepEqual(written(calls[0]).file.questions.map((q) => q.cause), onWire);
+});
+
+test("question fields are validated in the reference order", async () => {
+  const r = await send(submission([], {
+    questions: [
+      question({ cve: "CVE-24-1" }),
+      question({ product: {} }),
+      question({ product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os:10.2" } }),
+      question({ product: { purl: "pkg:npm/lodash@4.17.20" } }),
+      question({ line: "10.2/x" }),
+      question({ line_rule: 0, cause: "x" }),
+      question({ record_modified: "2026-11-20", asked_at: "" }),
+      question({ asked_at: "2026-11-30T08:00:00Z" }),
+      question({ line_rule: "1" }),
+    ],
+  }));
+  assert.equal(r.body.questions_accepted, 0);
+  assert.deepEqual(r.body.questions_rejected.map((x) => x.reason), [
+    "cve", "product: no standard id", "product.cpe", "product.purl", "line", "line_rule", "record_modified", "asked_at",
+    "line_rule: not an integer",
+  ]);
+  assert.equal(calls.length, 0, "nothing accepted: nothing written");
+  assert.equal(kv.puts.length, 0, "nothing accepted: no rate-limit slot taken");
+});
+
+test("a question's line_rule written with a fraction is refused", async () => {
+  const body = JSON.stringify(submission([], { questions: [question()] })).replace('"line_rule":1', '"line_rule":1.5');
+  const r = await send(body);
+  assert.deepEqual(r.body.questions_rejected, [{ index: 0, reason: "line_rule: not an integer" }]);
+});
+
+test("questions are normalised and duplicates dropped", async () => {
+  const r = await send(submission([], {
+    questions: [
+      question(),
+      question({ cve: " cve-2024-3400 ", product: { cpe: "CPE:2.3:O:PaloAltoNetworks:PAN-OS" } }),
+      question({ cause: "ai_unsure" }),
+      question({ product: { purl: "PKG:NPM/lodash" } }),
+      question({ product: { purl: "pkg:npm/lodash" } }),
+    ],
+  }));
+  assert.equal(r.body.questions_accepted, 3);
+  assert.deepEqual(r.body.questions_rejected, [{ index: 1, reason: "duplicate of question 0" }, { index: 4, reason: "duplicate of question 3" }]);
+  assert.deepEqual(written(calls[0]).file.questions[2].product, { purl: "pkg:npm/lodash" });
+});
+
+test("items and questions are counted apart: rejecting one never rejects the other", async () => {
+  const r = await send(submission([item({ verdict: "unsure" }), item()], { questions: [question({ cause: "x" }), question()] }));
+  assert.deepEqual(r.body, {
+    accepted: 1,
+    rejected: [{ index: 0, reason: "verdict" }],
+    questions_accepted: 1,
+    questions_rejected: [{ index: 0, reason: "cause" }],
+  });
+});
+
+test("a full-size body of 500 questions and items is read and written", async () => {
+  const qs = Array.from({ length: 500 }, (_, i) => question({ cve: `CVE-2025-${10000 + i}` }));
+  const items = [];
+  let body = submission(items, { questions: qs });
+  for (let i = 0; ; i++) {
+    const next = submission([...items, item({ cve: `CVE-2024-${10000 + i}` })], { questions: qs });
+    if (JSON.stringify(next).length > MAX_BODY) break;
+    items.push(next.items.at(-1));
+    body = next;
+  }
+  assert.ok(items.length > 100);
+  const r = await send(body);
+  assert.equal(r.status, 202);
+  assert.equal(r.body.accepted, items.length);
+  assert.equal(r.body.questions_accepted, 500);
+  assert.deepEqual(written(calls[0]).file, body);
 });

@@ -57,6 +57,7 @@ test("without normalisation a lower-case CVE is invalid; with it, it is accepted
     cve: "cve-2014-6278", product: { cpe: "cpe:2.3:a:gnu:bash" }, line: "5.3", verdict: "affected", scope: null, basis: "stated",
     url: "https://example.com/a", quote: "q", quote_check: "tool", model: "llama", researched_at: "2026-11-28", ranges: null,
     applies_to: "line", reason: "other", record_modified: "2026-11-20T10:15:00Z", page_fetched: "2026-11-28", line_rule: 1,
+    scheme: "dotted/1",
   };
   assert.equal(checkItem(raw).reason, "cve");
   assert.equal(checkItem(raw, { normalise: true }).item.cve, "CVE-2014-6278");

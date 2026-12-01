@@ -9,9 +9,10 @@ Everything shared is a fact about a product, never about the box or the network 
 ## How it works
 
 1. A box sends at most one submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of research
-   items, each a checked statement about one CVE and one product.
-2. The relay validates every item with the same rules as the box, keeps only the known fields and writes the
-   accepted items as one JSON file to the `submissions` branch of this repository.
+   items, each a checked statement about one CVE and one product, and a list of questions, each a CVE and product
+   the box could not settle from public evidence.
+2. The relay validates every item and question with the same rules as the box, keeps only the known fields and
+   writes the accepted ones as one JSON file to the `submissions` branch of this repository.
 3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on each push to `submissions`. It re-fetches
    every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
    with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch.
@@ -48,7 +49,19 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
       "reason": "released_after_fix",
       "record_modified": "2026-11-20T10:15:00Z",
       "page_fetched": "2026-11-28",
-      "line_rule": 1
+      "line_rule": 1,
+      "scheme": "dotted/1"
+    }
+  ],
+  "questions": [
+    {
+      "cve": "CVE-2024-3400",
+      "product": { "cpe": "cpe:2.3:o:paloaltonetworks:pan-os" },
+      "line": "10.2",
+      "line_rule": 1,
+      "cause": "vendor_silent",
+      "record_modified": "2026-11-20T10:15:00Z",
+      "asked_at": "2026-11-30"
     }
   ]
 }
@@ -60,21 +73,38 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
   a box gives a device.
 - `ranges` and `applies_to` make an item reusable for any version: a receiving box applies it only when its own
   version is inside the stated ranges, or on the same release line.
+- `scheme` names how the version bounds are written, `<name>/<rule>` (`^[a-z][a-z0-9._-]{0,23}/[0-9]{1,4}$`):
+  `dotted/1` for plain dotted versions, or the name of the product's own version scheme. A receiving box skips an
+  item whose scheme it does not read.
+- `quote_check` is `tool`, `digest` or `live`: how the box checked the quote. The feed also knows `person` (the
+  maintainer read the quote on the page by eye), but a box never sends it and the relay refuses it.
 - `url` must be an https address of a public DNS name; `quote` is at most 300 characters with no control or
   direction-changing characters. Every rule (caps, patterns, dates) is the one in Vedette's reference
   implementation, package `core/communityfeed`. The shared vectors in
   [testdata/item-vectors.json](testdata/item-vectors.json) pin the relay and that implementation together.
 - An item with any field outside this list, at any level, is rejected.
+- `questions` (at most 500, may be absent) are the CVEs and products the box could not settle, so that the
+  maintainer can research the ones many boxes share. `cause` says why, and is always about the product's public
+  evidence: `vendor_silent` (no vendor page states more than the CVE record), `page_unreadable` (the vendor's page
+  cannot be read by a program), `ai_unsure` (the pages were read and did not tell) or `pending_nvd` (NVD has not
+  listed the affected versions yet). `line`, `line_rule` and `product` follow the item's rules; `record_modified`
+  is the CVE record's date the box read and `asked_at` the day it last tried. A question with any other field, or
+  another cause, is rejected. The shared vectors in [testdata/question-vectors.json](testdata/question-vectors.json)
+  pin these rules.
+- `items` may be empty when there are questions; a submission with neither is refused.
 
-Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}]}`; `400` when the submission as a whole
-is malformed; `413` over 256 KiB; `429` over the daily limit; `503` when the relay cannot store it (the box tries
-again the next day).
+Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}], "questions_accepted": m,
+"questions_rejected": [{"index": j, "reason": "..."}]}`, where `accepted` and `rejected` count items and the
+indexes are positions in `items` and `questions`; `400` when the submission as a whole is malformed; `413` over
+256 KiB; `429` over the daily limit; `503` when the relay cannot store it (the box tries again the next day).
+A submission is written when at least one item or question is accepted.
 
 ### Never collected
 
 The installed version, device names, addresses, MAC addresses or host names, user or organisation names, keys,
-tokens, prompts, page text, quotes the box did not find, and "not sure" answers have no field in the schema, so
-they cannot be sent. The relay sees the client's IP address, as every web server does, but does not store it:
+tokens, prompts, page text and quotes the box did not find have no field in the schema, so they cannot be sent.
+A question carries only the CVE, the product's standard identifier, the release line and one of four causes; why
+a box itself could not go further (its research budget, its settings, a person's choice) is never sent. The relay sees the client's IP address, as every web server does, but does not store it:
 the daily rate limit is counted under `HMAC-SHA256(secret salt, address | day)`, a key that expires after two
 days. The relay writes no logs, and the committed files carry only the validated fields, a fixed bot identity
 and the day.
@@ -107,6 +137,7 @@ and checks the quote with the same code a box uses.
 |---|---|
 | `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
 | `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
+| `testdata/question-vectors.json` | The same for questions |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
 | `.github/workflows/aggregate.yml` | Turns submissions into a proposed feed on the `feed-update` branch |
@@ -125,6 +156,8 @@ The `submissions` branch holds one file per accepted submission at
   write.
 - 100,000 requests a day and 10 ms of CPU per request: handling a full 256 KiB submission (read, validate,
   encode, rate-limit key) takes about 5 ms in the Workers runtime (`wrangler dev`, median of 25; at most 7 ms).
+  A full body that mixes 500 questions with items costs the same as one of items only (measured side by side
+  in Node.js).
 - KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
   more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
   aggregator's agreement rules absorb.
@@ -180,7 +213,8 @@ cd relay && node --test
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared
 vectors, extra fields at every level, the body cap, the daily limit per address and per IPv6 /64, that no address
-reaches a file or a KV key, cited-page rules, quotes, ranges, normalisation and GitHub failures.
+reaches a file or a KV key, cited-page rules, quotes, ranges, schemes, questions and their causes, normalisation
+and GitHub failures.
 
 ## Licence
 
