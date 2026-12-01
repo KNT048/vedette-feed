@@ -167,7 +167,8 @@ files under `maintainer/YYYY/MM/DD/`.
 - 100,000 requests a day and 10 ms of CPU per request: handling a full 256 KiB submission (read, validate,
   encode, rate-limit key) takes about 5 ms in the Workers runtime (`wrangler dev`, median of 25; at most 7 ms).
   A full body that mixes 500 questions with items costs the same as one of items only (measured side by side
-  in Node.js).
+  with `wrangler dev`). Quotes with non-ASCII characters cost the most: on a slower machine, where the body
+  above takes 8 ms, such a body takes 9 ms.
 - KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
   more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
   aggregator's agreement rules absorb.

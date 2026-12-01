@@ -413,20 +413,23 @@ function checkAll(list, decode, validate, encode, noun) {
 // plainText: at most n characters (code points), no control (Cc) or format (Cf) character: a hidden
 // direction mark changes what a person reads.
 const printableASCII = /^[\x20-\x7e]*$/;
+// forbiddenRE matches one control (Cc) or format (Cf) character, built from the fixed table above.
+const hex = (c) => "\\u{" + c.toString(16) + "}";
+const forbiddenRE = new RegExp("[\\u{0}-\\u{1f}\\u{7f}-\\u{9f}" + FORMAT_RANGES.map(([lo, hi]) => hex(lo) + "-" + hex(hi)).join("") + "]", "u");
 
 export function plainText(s, n) {
   if (printableASCII.test(s)) return s.length <= n;
+  if (forbiddenRE.test(s)) return false;
+  if (s.length <= n) return true; // never more code points than UTF-16 units
   let count = 0;
-  for (const ch of s) {
-    count++;
-    if (count > n) return false;
-    const c = ch.codePointAt(0);
-    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f) || isFormat(c)) return false;
+  for (const _ of s) {
+    if (++count > n) return false;
   }
   return true;
 }
 
-function isFormat(c) {
+// isFormat is the table lookup forbiddenRE is built from; kept to check the two agree.
+export function isFormat(c) {
   for (const [lo, hi] of FORMAT_RANGES) {
     if (c < lo) return false;
     if (c <= hi) return true;

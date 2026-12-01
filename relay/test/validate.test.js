@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOT_AN_INTEGER, canonicalPublicURL, checkItem, isRecordTime, parseJSON, plainText } from "../src/validate.js";
+import { NOT_AN_INTEGER, canonicalPublicURL, checkItem, isFormat, isRecordTime, parseJSON, plainText } from "../src/validate.js";
 
 const hasSource = (() => {
   let seen = false;
@@ -31,9 +31,22 @@ test("format characters of Unicode 15 are refused, ordinary text is not", () => 
   }
 });
 
+test("every code point is refused exactly when it is a control or format character", () => {
+  for (let c = 0x80; c <= 0x10ffff; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue; // never in a decoded string: lone surrogates become U+FFFD
+    const want = !(c <= 0x9f || isFormat(c));
+    if (plainText("é" + String.fromCodePoint(c), 2) !== want) assert.fail(`U+${c.toString(16)}: want ${want}`);
+  }
+  for (let c = 0; c < 0x80; c++) assert.equal(plainText("é" + String.fromCharCode(c), 2), c >= 0x20 && c < 0x7f, c.toString(16));
+});
+
 test("characters are counted as code points", () => {
   assert.equal(plainText("\u{1f600}".repeat(3), 3), true);
   assert.equal(plainText("\u{1f600}".repeat(4), 3), false);
+  assert.equal(plainText("é".repeat(300), 300), true);
+  assert.equal(plainText("é".repeat(301), 300), false);
+  assert.equal(plainText("\u{1f600}".repeat(300), 300), true);
+  assert.equal(plainText("\u{1f600}".repeat(301), 300), false);
 });
 
 test("record times follow Go's parser", () => {
