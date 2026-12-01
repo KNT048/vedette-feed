@@ -75,3 +75,56 @@ test("without normalisation a lower-case CVE is invalid; with it, it is accepted
   assert.equal(checkItem(raw).reason, "cve");
   assert.equal(checkItem(raw, { normalise: true }).item.cve, "CVE-2014-6278");
 });
+
+// The per-key reading of a query the relay used before (Go's url.ParseQuery, then each key tested on its own),
+// kept here as the reference the faster reading must agree with.
+function referenceSecretQuery(query) {
+  const secret = /token|key|sig|auth|session|sid|pass|secret|code|access|credential|jwt/iu;
+  const unescape = (s) => {
+    if (!s.includes("%") && !s.includes("+")) return s;
+    const bytes = new TextEncoder().encode(s);
+    const out = [];
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 0x25) {
+        const h = String.fromCharCode(bytes[i + 1] ?? 0, bytes[i + 2] ?? 0);
+        if (i + 2 >= bytes.length || !/^[0-9A-Fa-f]{2}$/.test(h)) return null;
+        out.push(parseInt(h, 16));
+        i += 2;
+      } else out.push(b === 0x2b ? 0x20 : b);
+    }
+    return new TextDecoder().decode(new Uint8Array(out));
+  };
+  for (const part of query.split("&")) {
+    if (part === "" || part.includes(";")) continue;
+    const eq = part.indexOf("=");
+    const key = unescape(eq >= 0 ? part.slice(0, eq) : part);
+    if (key === null || unescape(eq >= 0 ? part.slice(eq + 1) : "") === null) continue;
+    if (secret.test(key)) return true;
+  }
+  return false;
+}
+
+test("a query is read as Go reads it: fixed cases", () => {
+  const refused = ["k%65y=1", "%4Bey=1", "%E2%84%AAey=1", "a=1&;x&%73ig=2", "pass+word=1", "x=%&key=1", "SESSION", "a&b&c=d&jwt"];
+  const kept = ["a=key", "x;key=1", "ke%y=1", "k%=1&ey=2", "%E9ey=1", "k%C3&ey=1", "a=%&k=1", "ke=y", "k&ey", "pa+ss=1", "page=2&lang=en"];
+  for (const q of refused) assert.equal(canonicalPublicURL("https://example.com/p?" + q), false, q);
+  for (const q of kept) assert.equal(canonicalPublicURL("https://example.com/p?" + q), true, q);
+});
+
+test("a query is read as Go reads it: random queries agree with the per-key reading", () => {
+  const pieces = ["a", "k", "e", "y", "s", "i", "g", "K", "%", "4", "B", "E", "9", "%6B", "%65", "%79", "%E2%84%AA", "%C5%BF", "%C3", "%A9",
+    "%E9", "%zz", "&", "&", "=", "=", ";", "+", "x", "1"];
+  let seed = 12345;
+  const rand = (n) => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % n;
+  };
+  for (let i = 0; i < 20000; i++) {
+    let q = "";
+    const len = 1 + rand(14);
+    for (let j = 0; j < len; j++) q += pieces[rand(pieces.length)];
+    const want = !referenceSecretQuery(q);
+    assert.equal(canonicalPublicURL("https://example.com/p?" + q), want, q);
+  }
+});

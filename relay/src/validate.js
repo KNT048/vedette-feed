@@ -483,9 +483,7 @@ export function canonicalPublicURL(raw) {
   const path = slash >= 0 ? rest.slice(slash) : "";
   if (!publicName(host)) return false; // also refuses a user, a port and upper case: none survive in the written form
   if (!pathKeptAsWritten(path)) return false;
-  for (const key of queryKeys(query)) {
-    if (secretQueryRE.test(key)) return false;
-  }
+  if (query !== "" && secretInQuery(query)) return false;
   return true;
 }
 
@@ -515,36 +513,43 @@ function pathKeptAsWritten(path) {
   return pathRE.test(path);
 }
 
-// queryKeys are the keys Go's url.ParseQuery returns: a part with a semicolon or a bad escape (in its key
-// or its value) is skipped.
-function queryKeys(query) {
-  const keys = [];
-  for (const part of query.split("&")) {
-    if (part === "" || part.includes(";")) continue;
-    const eq = part.indexOf("=");
-    const k = eq >= 0 ? part.slice(0, eq) : part;
-    const v = eq >= 0 ? part.slice(eq + 1) : "";
-    const key = queryUnescape(k);
-    if (key === null || queryUnescape(v) === null) continue;
-    keys.push(key);
-  }
-  return keys;
+// secretInQuery says whether a key Go's url.ParseQuery returns for query may carry a credential. Go skips a part
+// with a semicolon or a bad escape (in its key or its value) and unescapes each key. Here the kept keys, still
+// escaped, are joined by "&" and unescaped at once: no word holds "&", an escaped character never spans it, and a
+// byte that is not UTF-8 reads as U+FFFD on both sides, which no word holds either. The cost is a few passes over
+// the query whatever its shape.
+function secretInQuery(query) {
+  // A part that is skipped is emptied (its "&" kept), then every value is cut: what is left is the kept keys.
+  const kept = query.includes(";") || badEscapeRE.test(query) ? query.replace(skippedPartRE, "$1") : query;
+  return secretQueryRE.test(queryUnescape(kept.replace(/=[^&]*/g, "")));
 }
 
+// skippedPartRE is a part (from the start or an "&" to the next "&") with a semicolon or a % that does not start
+// two hex digits. Each match starts at the query's start or at an "&", so a pass over the query stays linear.
+const skippedPartRE = /(^|&)[^&]*?(?:;|%(?![0-9A-Fa-f]{2}))[^&]*/g;
+const badEscapeRE = /%(?![0-9A-Fa-f]{2})/;
+
+// queryUnescape is Go's url.QueryUnescape on text without bad escapes: "+" as a space, escaped bytes that are not
+// UTF-8 as U+FFFD (how Go's regexp, which tests the key, reads them).
 function queryUnescape(s) {
-  if (!s.includes("%") && !s.includes("+")) return s;
+  if (!s.includes("%")) return s.includes("+") ? s.replaceAll("+", " ") : s;
+  try {
+    return decodeURIComponent(s.replaceAll("+", "%20"));
+  } catch {
+    // escaped bytes that are not UTF-8: decode the bytes leniently
+  }
   const bytes = utf8.encode(s);
-  const out = [];
+  const out = new Uint8Array(bytes.length);
+  const hexValue = (c) => (c <= 0x39 ? c - 0x30 : (c | 0x20) - 0x57);
+  let n = 0;
   for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i];
     if (b === 0x25) {
-      const h = String.fromCharCode(bytes[i + 1] ?? 0, bytes[i + 2] ?? 0);
-      if (i + 2 >= bytes.length || !/^[0-9A-Fa-f]{2}$/.test(h)) return null;
-      out.push(parseInt(h, 16));
+      out[n++] = (hexValue(bytes[i + 1]) << 4) | hexValue(bytes[i + 2]);
       i += 2;
     } else {
-      out.push(b === 0x2b ? 0x20 : b);
+      out[n++] = b === 0x2b ? 0x20 : b;
     }
   }
-  return lenientDecoder.decode(new Uint8Array(out));
+  return lenientDecoder.decode(out.subarray(0, n));
 }
