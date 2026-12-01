@@ -132,13 +132,18 @@ and checks the quote with the same code a box uses.
     record's CNA; code hosts and package registries match by project path).
   Pages anyone can write (issue trackers, bug and ticket systems, mailing list archives, forums, blogs, free hosting
   subdomains) never count.
-- The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run.
+- The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run, except by the maintainer's withdrawal.
 - The maintainer's own research is a file under `maintainer/` on the `submissions` branch; the relay never writes
   there. Its items are accepted on the maintainer's word, and are the only ones that may say the maintainer read
   the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, newest first by
   the branch history, with the commit that added it and its author, and flags a file written under the relay's
   identity or changed after it was added. Author and date are what the commit claims: check that you wrote each
   file before merging. The summary is capped at 60,000 bytes and says so wherever it is cut.
+- The maintainer withdraws a published item with a file under `maintainer/` of schema
+  `vedette.research.withdrawal.v1`: the item as published, a reason and `withdrawn_at` (a date, at most the run's UTC
+  day plus one). The item leaves the feed, boxes close a finding it alone opened, and the same fact sent again by
+  boxes is held. The withdrawal is in force while its file exists; the maintainer publishes the fact again with an
+  item researched after the withdrawal date, or by deleting the file. A withdrawal under `submissions/` is refused.
 - A person reviews every change before it is released. The summary lists items that would make a version not affected
   first, with their contributor count, the days they were sent and whether the copies are identical.
 - Only a signed feed is used, and receiving boxes never close a finding on community data: a shared "not affected"

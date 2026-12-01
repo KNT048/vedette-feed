@@ -27,7 +27,7 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
   # that commit's go.mod. It must be a commit whose aggregator has --maintainer and --questions and reads questions and
   # schemes (older ones fail on the flags below, and would refuse every submission the relay now writes).
-  VEDETTE_FEED_COMMIT: "cb93184f9d02ba5be490238602e48cdbaf8233da"
+  VEDETTE_FEED_COMMIT: "c8ee22fc553492f0fb88f8b3cd5ec4850c5c0efb"
   GO_VERSION: "1.26.11"
 
 jobs:
