@@ -151,6 +151,7 @@ and checks the quote with the same code a box uses.
 | `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
 | `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
 | `testdata/question-vectors.json` | The same for questions |
+| `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
 | `feed/questions.json` | The open questions boxes could not settle, rewritten on every aggregate run |

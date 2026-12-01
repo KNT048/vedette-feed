@@ -1,6 +1,7 @@
 // The Worker end to end: its exported fetch handler with a fake KV namespace and a fake GitHub.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import worker, { clientAddress, rateLimitKey } from "../src/index.js";
 import { MAX_BODY } from "../src/validate.js";
 
@@ -606,4 +607,27 @@ test("a full-size body of 500 questions and items is read and written", async ()
   assert.equal(r.body.accepted, items.length);
   assert.equal(r.body.questions_accepted, 500);
   assert.deepEqual(written(calls[0]).file, body);
+});
+
+// testdata/relay-files holds files as the relay writes them (items and questions, questions only, items only), laid
+// out as the aggregator reads a submissions directory. Its decoder is tested on them; here each is sent back to the
+// relay, which must write the same bytes under the same name.
+test("the relay writes the shared relay-file fixtures byte for byte", async () => {
+  const root = new URL("../../testdata/relay-files/2026/12/01/", import.meta.url);
+  const names = readdirSync(root).filter((n) => n.endsWith(".json")).sort();
+  assert.equal(names.length, 3);
+  const shapes = [];
+  for (const [i, name] of names.entries()) {
+    const text = readFileSync(new URL(name, root), "utf8");
+    const r = await send(text.trimEnd(), { ip: `198.51.100.${i + 1}` });
+    assert.equal(r.status, 202, name);
+    const call = calls.at(-1);
+    assert.ok(call.url.endsWith("/" + name), `${call.url} is not ${name}`);
+    assert.equal(written(call).text, text, name);
+    const file = JSON.parse(text);
+    assert.equal(r.body.accepted, file.items.length, name);
+    assert.equal(r.body.questions_accepted, file.questions.length, name);
+    shapes.push([file.items.length > 0, file.questions.length > 0]);
+  }
+  assert.deepEqual(shapes.sort(), [[false, true], [true, false], [true, true]], "items and questions, questions only, items only");
 });
