@@ -182,3 +182,28 @@ test("the command writes the section and the summary within --max", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("merge commits on the branch put a warning at the top of the section", () => {
+  const dir = repo();
+  try {
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { items: [item()] }, owner, "2026-12-01T09:00:00Z");
+    assert.ok(!maintainerSummary(dir).includes("merge commits"), "no merge: no warning");
+    const base = execFileSync("git", ["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", dir, "switch", "--quiet", "-c", "side"]);
+    commit(dir, "maintainer/2026/12/02/bbbbbbbb.json", { items: [item({ cve: "CVE-2024-0012" })] }, owner, "2026-12-02T09:00:00Z");
+    execFileSync("git", ["-C", dir, "switch", "--quiet", base]);
+    commit(dir, "submissions/2026/12/02/c-x-00000000.json", { items: [] }, relay, "2026-12-02T10:00:00Z");
+    const env = { ...process.env, GIT_AUTHOR_NAME: "<b>x</b>", GIT_AUTHOR_EMAIL: "e@x", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "e@x" };
+    execFileSync("git", ["-C", dir, "-c", "commit.gpgsign=false", "merge", "--quiet", "--no-ff", "-m", "Merge [it](https://evil.example) @someone", "side"], { env });
+    const out = maintainerSummary(dir);
+    const top = out.split("\n").slice(0, 8).join("\n");
+    assert.match(top, /\*\*Do not merge: the submissions branch has merge commits \(1\)\.\*\*/);
+    const line = out.split("\n").find((l) => l.startsWith("- "));
+    assert.ok(line, out);
+    assert.match(line, /: Merge \\\[it\\\]\\\(https:\/\/evil\.example\\\) \\@someone$/);
+    assert.ok(!/(?<!\\)[<>[\]()@*_`]/.test(line.slice(2)), line);
+    assert.ok(out.indexOf("Do not merge: the submissions branch") < out.indexOf("### "), "before the files");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

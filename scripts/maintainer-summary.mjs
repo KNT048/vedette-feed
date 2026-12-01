@@ -93,6 +93,31 @@ function history(repo) {
   return files;
 }
 
+// mergeWarning is a warning listing the merge commits of the checked-out branch, "" when there are none. The relay
+// writes one commit per file and never merges; a merge can also move a file to the end of the history order above.
+const MAX_MERGES_LISTED = 10;
+
+function mergeWarning(repo) {
+  let text;
+  try {
+    text = execFileSync("git", ["-C", repo, "log", "--merges", "--topo-order", "--format=%H%x00%an%x00%ae%x00%s", "HEAD"], {
+      encoding: "utf8",
+      maxBuffer: 64 << 20,
+    });
+  } catch {
+    return "";
+  }
+  const merges = text.split("\n").filter(Boolean);
+  if (merges.length === 0) return "";
+  const lines = [`**Do not merge: the submissions branch has merge commits (${merges.length}).** The relay never makes one; find out who did.`, ""];
+  for (const m of merges.slice(0, MAX_MERGES_LISTED)) {
+    const [hash, author, email, subject] = m.split("\0");
+    lines.push(`- ${md(hash.slice(0, 12))} by ${who(author, email)}: ${md(subject, 80)}`);
+  }
+  if (merges.length > MAX_MERGES_LISTED) lines.push(`- and ${merges.length - MAX_MERGES_LISTED} more`);
+  return lines.join("\n") + "\n\n";
+}
+
 function readItems(path) {
   try {
     if (statSync(path).size > MAX_FILE) return { error: "larger than the aggregator reads" };
@@ -147,7 +172,8 @@ function fileLines(f) {
 // the budget, and a cut is said at the top and at the bottom of the section.
 export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX_FILES } = {}) {
   const { files: paths, more } = listFiles(join(repo, "maintainer"), maxFiles);
-  if (paths.length === 0) return "";
+  const merges = mergeWarning(repo);
+  if (paths.length === 0 && merges === "") return "";
   const log = history(repo);
   const files = paths.map((p) => {
     const rel = relative(repo, p).split(sep).join("/");
@@ -165,7 +191,7 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
     "",
   ].join("\n") + "\n";
   const tooMany = more ? `**More than ${maxFiles} files are under maintainer/: only the first ${maxFiles} were read here.**\n\n` : "";
-  const budget = maxBytes - NOTICE_ROOM - bytes(intro) - bytes(tooMany);
+  const budget = maxBytes - NOTICE_ROOM - bytes(intro) - bytes(merges) - bytes(tooMany);
 
   const body = [];
   let used = 0;
@@ -201,7 +227,7 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
     if (filesCut > 0) parts.push(`${filesCut} older file(s)`);
     notice = `**This list is cut: ${parts.join(" and ")} are not shown. Read maintainer/ on the submissions branch before merging.**\n\n`;
   }
-  return intro + tooMany + notice + body.join("\n") + "\n" + (notice ? "\n" + notice : "");
+  return intro + merges + tooMany + notice + body.join("\n") + "\n" + (notice ? "\n" + notice : "");
 }
 
 // cutUTF8 is the longest start of s, cut at the last line break, that takes at most n bytes of UTF-8.
