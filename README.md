@@ -79,7 +79,10 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
   version is inside the stated ranges, or on the same release line.
 - `scheme` names how the version bounds are written, `<name>/<rule>` (`^[a-z][a-z0-9._-]{0,23}/[0-9]{1,4}$`):
   `dotted/1` for plain dotted versions, or the name of the product's own version scheme. A receiving box skips an
-  item whose scheme it does not read.
+  item whose scheme it does not read. The relay checks only the form of a scheme and of each bound; the
+  aggregator checks, item by item, that the scheme is one the feed knows and that each bound is in that scheme's
+  canonical form ([testdata/version-vectors.json](testdata/version-vectors.json)), so a new scheme needs no
+  change to the relay.
 - `quote_check` is `tool`, `digest` or `live`: how the box checked the quote. The feed also knows `person` (the
   maintainer read the quote on the page by eye), but a box never sends it and the relay refuses it.
 - `url` must be an https address of a public DNS name; `quote` is at most 300 characters with no control or

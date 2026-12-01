@@ -1,9 +1,14 @@
 // Validation of a research submission (schema vedette.research.v1).
 //
 // This file mirrors the Go reference implementation that Vedette boxes run before they send anything
-// (package communityfeed: Item.Validate, Question.Validate, PublicURL and the submission checks). An item or a
-// question the box would not send is never accepted here. The shared vectors in testdata/item-vectors.json and
+// (package communityfeed: Item.Validate, Question.Validate, PublicURL and the submission checks): the shape,
+// the caps and the format of every field. The shared vectors in testdata/item-vectors.json and
 // testdata/question-vectors.json pin both sides together.
+//
+// Deliberately, the relay checks a version scheme's shape (name/rule) and a bound's format only. Whether the
+// scheme is one the feed knows and each bound is in that scheme's canonical form is checked per item by the
+// aggregator (communityfeed.CanonicalVersion; aggregator_expect in the vectors), so a new scheme needs no new
+// relay; an item the aggregator does not read is only stored, never published.
 //
 // Decoding follows Go's encoding/json for the fields of an item or a question (a missing field or null is the
 // zero value, a value of the wrong type rejects it), with two deliberate differences, both stricter:
@@ -267,7 +272,7 @@ export function validateItem(it) {
   }
   if (!REASONS.has(it.reason)) return "reason";
   if (it.line_rule < 1 || it.line_rule > 1000) return "line_rule";
-  if (!schemeRE.test(it.scheme)) return "scheme";
+  if (!schemeRE.test(it.scheme)) return "scheme"; // the shape only: known schemes are the aggregator's check
   return null;
 }
 
