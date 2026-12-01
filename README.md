@@ -13,10 +13,13 @@ Everything shared is a fact about a product, never about the box or the network 
    the box could not settle from public evidence.
 2. The relay validates every item and question with the same rules as the box, keeps only the known fields and
    writes the accepted ones as one JSON file to the `submissions` branch of this repository.
-3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on each push to `submissions`. It re-fetches
+3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on a schedule (every six hours) and on
+   demand, and reads everything on `submissions` each time. It re-fetches
    every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
    with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. It also groups the
-   questions boxes share into `feed/questions.json`, most needed first, for the maintainer to research.
+   questions boxes share into `feed/questions.json`, most needed first, for the maintainer to research. A push to
+   `submissions` does not start it (that branch holds no workflows). GitHub turns the schedule off after 60 days
+   without activity in the repository; turn it on again in the Actions tab.
 4. A maintainer opens a pull request from `feed-update`, reviews and merges it, then signs `research.json` with the Vedette release key on
    their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
    reaches the relay or GitHub Actions.

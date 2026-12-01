@@ -5,15 +5,19 @@ name: Aggregate submissions
 # feed/research.json and feed/questions.json (the questions boxes could not settle) on the feed-update branch; a
 # maintainer reviews and merges it, then signs and releases the feed on their own machine (RELEASE.md). No signing key
 # is ever available here.
+#
+# It runs on a schedule and on demand, always from main. A push to submissions cannot start it: that branch shares no
+# history with main and has no workflow files, and a push event runs the workflow of the pushed commit. GitHub turns a
+# schedule off in a public repository after 60 days without activity; turn it on again in the Actions tab.
 on:
-  push:
-    branches: [submissions]
+  schedule:
+    - cron: "17 */6 * * *" # every six hours, off the hour
   workflow_dispatch:
 
 permissions:
   contents: write # push the feed-update branch (a maintainer opens the pull request from it: RELEASE.md)
 
-# One run at a time. A push during a run queues one more run (a newer push replaces a queued one), and every run reads
+# One run at a time. A start during a run queues one more run (a newer one replaces a queued one), and every run reads
 # all submissions, so nothing is missed while runs never pile up.
 concurrency:
   group: aggregate
