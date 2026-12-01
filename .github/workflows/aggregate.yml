@@ -32,7 +32,7 @@ env:
   # that commit's go.mod. It must be a commit whose aggregator has --maintainer, --questions, --community and
   # --unresolved and reads questions and schemes (older ones fail on the flags below, and would refuse every submission
   # the relay now writes). Keep it equal to the pin in community.yml.
-  VEDETTE_FEED_COMMIT: "TODO-PIN-AFTER-MERGE"
+  VEDETTE_FEED_COMMIT: "79a098b0caf18fd9ae4796f131234b42e2d4a1f3"
   GO_VERSION: "1.26.11"
 
 jobs:
