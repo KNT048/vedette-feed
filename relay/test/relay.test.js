@@ -522,10 +522,47 @@ test("question fields are validated in the reference order", async () => {
   assert.equal(kv.puts.length, 0, "nothing accepted: no rate-limit slot taken");
 });
 
-test("a question's line_rule written with a fraction is refused", async () => {
-  const body = JSON.stringify(submission([], { questions: [question()] })).replace('"line_rule":1', '"line_rule":1.5');
-  const r = await send(body);
-  assert.deepEqual(r.body.questions_rejected, [{ index: 0, reason: "line_rule: not an integer" }]);
+test("a line_rule written with a fraction or an exponent refuses the whole body", async () => {
+  for (const literal of ["1.5", "1.0", "1e0", "-1E2"]) {
+    const body = JSON.stringify(submission([item()], { questions: [question()] })).replace('"line_rule":1,"cause"', `"line_rule":${literal},"cause"`);
+    const r = await send(body);
+    assert.equal(r.status, 400, literal);
+    assert.deepEqual(r.body, { error: "line_rule: not an integer" });
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a full body of numbers behind a fractional line_rule costs one plain parse", async () => {
+  let text = '{"line_rule":1.5,"items":[0';
+  while (text.length < MAX_BODY - 4) text += ",0";
+  text += "]}";
+  const parse = JSON.parse;
+  const seen = [];
+  JSON.parse = function (...args) {
+    seen.push(args.length > 1 && typeof args[1] === "function");
+    return parse.apply(this, args);
+  };
+  let r;
+  try {
+    r = await send(text);
+  } finally {
+    JSON.parse = parse;
+  }
+  assert.equal(r.status, 400);
+  assert.deepEqual(seen.filter(Boolean), [], "never a reviver");
+  // the same body with an integral line_rule: one plain parse, then refused for its item count
+  const plain = [];
+  JSON.parse = function (...args) {
+    plain.push(args.length > 1 && typeof args[1] === "function");
+    return parse.apply(this, args);
+  };
+  try {
+    r = await send(text.replace("1.5", "1"));
+  } finally {
+    JSON.parse = parse;
+  }
+  assert.equal(r.status, 400);
+  assert.deepEqual(plain.filter(Boolean), [], "never a reviver");
 });
 
 test("questions are normalised and duplicates dropped", async () => {

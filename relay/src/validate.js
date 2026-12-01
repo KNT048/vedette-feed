@@ -63,13 +63,27 @@ const lenientDecoder = new TextDecoder("utf-8");
 export const NOT_AN_INTEGER = Object.freeze({ notAnInteger: true });
 const integerLiteral = /^-?(?:0|[1-9][0-9]*)$/;
 
-// parseJSON parses text like JSON.parse, marking non-integer number literals. Only line_rule takes a number,
-// so the marking pass (slower: a reviver call per value) runs only when the text holds a line_rule written
-// with a fraction or an exponent; the reference box never writes one (a key spelled with JSON escapes is not
-// seen by this check: its integral value is read as an integer and written back as one). Where the engine
-// does not expose literal sources, an integral number is taken as an integer.
+// nonIntegerLineRule finds a line_rule written with a fraction or an exponent: Go refuses it for an int field,
+// and the reference box never writes one (a key spelled with JSON escapes is not seen by this check: its
+// integral value is read as an integer and written back as one).
 const nonIntegerLineRule = /"line_rule"\s*:\s*-?[0-9]+[.eE]/;
 
+// parseBody parses a submission for the relay: { value } or { error }. One plain JSON.parse, never a reviver
+// (a call per value would let a body of numbers cost several times a parse): a body with a line_rule written
+// with a fraction or an exponent is refused as a whole, where Go would refuse only its item or question.
+export function parseBody(text) {
+  if (nonIntegerLineRule.test(text)) return { error: "line_rule: not an integer" };
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return { error: "the body is not valid JSON" };
+  }
+}
+
+// parseJSON parses text like JSON.parse, marking non-integer number literals, for reading the shared vectors,
+// where each item or question with such a line_rule must be refused on its own. The marking pass (a reviver call
+// per value) runs only when the text holds one. Where the engine does not expose literal sources, an integral
+// number is taken as an integer.
 export function parseJSON(text) {
   if (!nonIntegerLineRule.test(text)) return JSON.parse(text); // a fraction elsewhere fails its type check anyway
   return JSON.parse(text, (_key, value, context) => {

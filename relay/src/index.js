@@ -8,7 +8,7 @@
 // Privacy: the client address is used only to derive a rate-limit key, HMAC-SHA256(RATE_SALT, address|day),
 // that expires after two days; the address itself is never stored, written or logged. Nothing is logged.
 
-import { MAX_BODY, checkSubmission, parseJSON } from "./validate.js";
+import { MAX_BODY, checkSubmission, parseBody } from "./validate.js";
 
 const PATH = "/v1/submit";
 const DEFAULT_LIMIT = 4;
@@ -49,12 +49,9 @@ async function handle(request, env) {
   const text = await readBody(request);
   if (text === null) return json(413, { error: `the body is larger than ${MAX_BODY} bytes` });
   if (text === undefined) return json(400, { error: "the body is not valid UTF-8" });
-  let body;
-  try {
-    body = parseJSON(text);
-  } catch {
-    return json(400, { error: "the body is not valid JSON" });
-  }
+  const parsed = parseBody(text);
+  if (parsed.error) return json(400, { error: parsed.error });
+  const body = parsed.value;
   const result = checkSubmission(body);
   if (result.error) return json(400, { error: result.error });
   // accepted and rejected are about items (the answer older boxes read); questions are counted on their own.
