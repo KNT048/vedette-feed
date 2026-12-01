@@ -54,10 +54,12 @@ jobs:
               mkdir -p "../changed/$(dirname -- "$f")"
               cp -P -- "$f" "../changed/$f" # a symbolic link stays one, and is not read
             done
+          # the reviewed feed as main has it: a pull request may change its own copy
+          git show HEAD^1:feed/research.json > "$RUNNER_TEMP/base-feed.json"
           status=0
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" check-community \
             --community ../changed/community \
-            --feed feed/research.json \
+            --feed "$RUNNER_TEMP/base-feed.json" \
             --summary ../community-summary.md || status=$?
           if [ -f ../community-summary.md ]; then
             head -c 60000 ../community-summary.md >> "$GITHUB_STEP_SUMMARY"

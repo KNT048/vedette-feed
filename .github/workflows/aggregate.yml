@@ -86,46 +86,6 @@ jobs:
             --unresolved unresolved \
             --summary ../summary.md
 
-      # The list of unresolved CVEs goes to the unresolved branch as it is: unresolved/ as this run wrote it, with
-      # CONTRIBUTING.md and LICENSE-DATA from main (the pages link to them) and a README pointing back to main. The
-      # branch starts with no history of main's and moves by one plain commit per run that changes it; an unchanged
-      # list commits nothing. Only this workflow writes it, one run at a time (concurrency above).
-      - name: Publish the unresolved CVEs to the unresolved branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh auth setup-git
-          mkdir feed-unresolved
-          cd feed-unresolved
-          git init --quiet
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch --quiet --depth=1 origin unresolved; then
-            git checkout --quiet -b unresolved FETCH_HEAD
-          else
-            git checkout --quiet --orphan unresolved
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf unresolved
-          cp -R ../feed-main/unresolved unresolved
-          cp ../feed-main/CONTRIBUTING.md ../feed-main/LICENSE-DATA .
-          cat > README.md <<EOF
-          # Unresolved CVEs
-
-          This branch holds only the list of CVEs Vedette boxes could not settle from public evidence:
-          [unresolved/](unresolved/README.md), rewritten by the aggregate workflow of
-          [main](https://github.com/${GITHUB_REPOSITORY}). Do not open pull requests against it: answer a CVE with a file
-          under \`community/\` on main, as [CONTRIBUTING.md](CONTRIBUTING.md) explains.
-          EOF
-          git add -A
-          if git diff --cached --quiet; then
-            echo "The unresolved CVEs are unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git commit --quiet -m "Update the unresolved CVEs"
-          git push --quiet origin HEAD:unresolved
-          echo "Published the unresolved CVEs to the unresolved branch." | tee -a "$GITHUB_STEP_SUMMARY"
-
       # The reviewer must see who wrote each of the maintainer's files: their items need no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the
       # aggregator's summary after it, within 60,000 bytes, and says where it cut either.
@@ -152,3 +112,54 @@ jobs:
           git commit --quiet -m "Update the research feed"
           git push --force origin feed-update
           cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The list of unresolved CVEs goes to the unresolved branch as it is, after the proposed feed (a failure here never
+      # keeps the feed from its review): the branch's whole tree is replaced by unresolved/ as this run wrote it, with
+      # CONTRIBUTING.md and LICENSE-DATA from main (the pages link to them) and a README pointing back to main. It starts
+      # with no history of main's and moves by one plain commit per run that changes it; an unchanged list commits
+      # nothing, and it is never force-pushed. Only this workflow writes it, one run at a time (concurrency above).
+      - name: Publish the unresolved CVEs to the unresolved branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          mkdir feed-unresolved
+          cd feed-unresolved
+          git init --quiet
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          status=0
+          git ls-remote --exit-code --heads origin unresolved > /dev/null || status=$?
+          case "$status" in
+            0)
+              git fetch --quiet --depth=1 origin unresolved
+              git checkout --quiet -b unresolved FETCH_HEAD
+              ;;
+            2)
+              git checkout --quiet --orphan unresolved # the first run: no such branch yet
+              ;;
+            *)
+              echo "::error::The unresolved branch could not be looked up (git ls-remote exited $status)"
+              exit 1
+              ;;
+          esac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -rfq --ignore-unmatch .
+          cp -R ../feed-main/unresolved unresolved
+          cp ../feed-main/CONTRIBUTING.md ../feed-main/LICENSE-DATA .
+          cat > README.md <<EOF
+          # Unresolved CVEs
+
+          This branch holds only the list of CVEs Vedette boxes could not settle from public evidence:
+          [unresolved/](unresolved/README.md), rewritten by the aggregate workflow of
+          [main](https://github.com/${GITHUB_REPOSITORY}). Do not open pull requests against it: answer a CVE with a file
+          under \`community/\` on main, as [CONTRIBUTING.md](CONTRIBUTING.md) explains.
+          EOF
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The unresolved CVEs are unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit --quiet -m "Update the unresolved CVEs"
+          git push --quiet origin HEAD:unresolved
+          echo "Published the unresolved CVEs to the unresolved branch." | tee -a "$GITHUB_STEP_SUMMARY"
