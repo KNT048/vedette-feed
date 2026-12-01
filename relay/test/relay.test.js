@@ -133,6 +133,7 @@ test("a valid submission is written once, with exactly the validated fields", as
   assert.match(payload.committer.date, /^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
   assert.deepEqual(Object.keys(payload).sort(), ["author", "branch", "committer", "content", "message"]);
   assert.deepEqual(file, submission([item()]));
+  assert.equal(text, JSON.stringify(submission([item()])) + "\n", "compact JSON on one line, in the reference field order");
   // the name carries the first 8 hex digits of the SHA-256 of the written bytes
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, "0")).join("");
   assert.ok(call.url.endsWith(`-${digest.slice(0, 8)}.json`));

@@ -77,7 +77,9 @@ async function handle(request, env) {
     items: result.accepted,
     questions: result.questionsAccepted,
   };
-  const bytes = new TextEncoder().encode(JSON.stringify(file, null, 2) + "\n");
+  // Compact, one line: only the aggregator reads these files (people review its summary), and indenting a full
+  // submission would cost about a millisecond more of the CPU budget and a third more bytes to hash and encode.
+  const bytes = new TextEncoder().encode(JSON.stringify(file) + "\n");
   const digest = await sha256Hex(bytes);
   const path = `submissions/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${result.contributor}-${digest.slice(0, 8)}.json`;
   const ok = await writeFile(config, path, bytes, day);

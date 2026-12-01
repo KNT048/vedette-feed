@@ -152,7 +152,7 @@ and checks the quote with the same code a box uses.
 | `.github/workflows/aggregate.yml` | Turns submissions into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
-The `submissions` branch holds one file per accepted submission at
+The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
 files under `maintainer/YYYY/MM/DD/`.
 
