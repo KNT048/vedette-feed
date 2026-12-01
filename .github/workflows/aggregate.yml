@@ -1,10 +1,14 @@
 name: Aggregate submissions
 
 # Every accepted submission the relay writes is a commit on the submissions branch (submissions/), and the maintainer's
-# own research is a file under maintainer/ on the same branch. This workflow turns them into a proposed
-# feed/research.json and feed/questions.json (the questions boxes could not settle) on the feed-update branch; a
-# maintainer reviews and merges it, then signs and releases the feed on their own machine (RELEASE.md). No signing key
-# is ever available here.
+# own research is a file under maintainer/ on the same branch; answers anyone proposes are files under community/ on
+# main, merged through pull requests (CONTRIBUTING.md). This workflow turns them into a proposed feed/research.json and
+# feed/questions.json on the feed-update branch; a maintainer reviews and merges it, then signs and releases the feed on
+# their own machine (RELEASE.md). No signing key is ever available here.
+#
+# It also rewrites unresolved/, the public list of the CVEs boxes could not settle, and commits it to the unresolved
+# branch: it says nothing about any box and changes nothing a box receives, so it needs no review. That branch belongs
+# to this workflow: a plain commit per run that changes the list, never a force push.
 #
 # It runs on a schedule and on demand, always from main. A push to submissions cannot start it: that branch shares no
 # history with main and has no workflow files, and a push event runs the workflow of the pushed commit. GitHub turns a
@@ -15,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # push the feed-update branch (a maintainer opens the pull request from it: RELEASE.md)
+  contents: write # push the feed-update branch (a maintainer opens the pull request from it: RELEASE.md) and the unresolved branch
 
 # One run at a time. A start during a run queues one more run (a newer one replaces a queued one), and every run reads
 # all submissions, so nothing is missed while runs never pile up.
@@ -25,9 +29,10 @@ concurrency:
 
 env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
-  # that commit's go.mod. It must be a commit whose aggregator has --maintainer and --questions and reads questions and
-  # schemes (older ones fail on the flags below, and would refuse every submission the relay now writes).
-  VEDETTE_FEED_COMMIT: "c8ee22fc553492f0fb88f8b3cd5ec4850c5c0efb"
+  # that commit's go.mod. It must be a commit whose aggregator has --maintainer, --questions, --community and
+  # --unresolved and reads questions and schemes (older ones fail on the flags below, and would refuse every submission
+  # the relay now writes). Keep it equal to the pin in community.yml.
+  VEDETTE_FEED_COMMIT: "TODO-PIN-AFTER-MERGE"
   GO_VERSION: "1.26.11"
 
 jobs:
@@ -66,18 +71,60 @@ jobs:
       # The aggregator is pinned by commit and its module is verified against the Go checksum database. It validates
       # every item with the box's own rules, re-fetches each cited page and checks the quote, groups agreeing boxes,
       # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts). Items in the
-      # maintainer's own files are accepted on the maintainer's word; the questions boxes share are grouped into
-      # feed/questions.json, rewritten on every run.
+      # maintainer's own files are accepted on the maintainer's word; community/ files are checked like submissions.
+      # The questions boxes share are grouped into feed/questions.json and the unresolved/ directory, rewritten on every run.
       - name: Aggregate
         working-directory: feed-main
         run: |
-          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer feed
+          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer feed community unresolved
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
             --submissions ../feed-submissions/submissions \
             --maintainer ../feed-submissions/maintainer \
+            --community community \
             --out feed/research.json \
             --questions feed/questions.json \
+            --unresolved unresolved \
             --summary ../summary.md
+
+      # The list of unresolved CVEs goes to the unresolved branch as it is: unresolved/ as this run wrote it, with
+      # CONTRIBUTING.md and LICENSE-DATA from main (the pages link to them) and a README pointing back to main. The
+      # branch starts with no history of main's and moves by one plain commit per run that changes it; an unchanged
+      # list commits nothing. Only this workflow writes it, one run at a time (concurrency above).
+      - name: Publish the unresolved CVEs to the unresolved branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          mkdir feed-unresolved
+          cd feed-unresolved
+          git init --quiet
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch --quiet --depth=1 origin unresolved; then
+            git checkout --quiet -b unresolved FETCH_HEAD
+          else
+            git checkout --quiet --orphan unresolved
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf unresolved
+          cp -R ../feed-main/unresolved unresolved
+          cp ../feed-main/CONTRIBUTING.md ../feed-main/LICENSE-DATA .
+          cat > README.md <<EOF
+          # Unresolved CVEs
+
+          This branch holds only the list of CVEs Vedette boxes could not settle from public evidence:
+          [unresolved/](unresolved/README.md), rewritten by the aggregate workflow of
+          [main](https://github.com/${GITHUB_REPOSITORY}). Do not open pull requests against it: answer a CVE with a file
+          under \`community/\` on main, as [CONTRIBUTING.md](CONTRIBUTING.md) explains.
+          EOF
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The unresolved CVEs are unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit --quiet -m "Update the unresolved CVEs"
+          git push --quiet origin HEAD:unresolved
+          echo "Published the unresolved CVEs to the unresolved branch." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The reviewer must see who wrote each of the maintainer's files: their items need no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the
