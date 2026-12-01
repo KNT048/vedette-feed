@@ -132,9 +132,10 @@ and checks the quote with the same code a box uses.
 - The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run.
 - The maintainer's own research is a file under `maintainer/` on the `submissions` branch; the relay never writes
   there. Its items are accepted on the maintainer's word, and are the only ones that may say the maintainer read
-  the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, with the commit
-  that added it and its author, and flags a file written under the relay's identity or changed after it was added.
-  The author is what the commit claims: check that you wrote each file before merging.
+  the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, newest first by
+  the branch history, with the commit that added it and its author, and flags a file written under the relay's
+  identity or changed after it was added. Author and date are what the commit claims: check that you wrote each
+  file before merging. The summary is capped at 60,000 bytes and says so wherever it is cut.
 - A person reviews every change before it is released. The summary lists items that would make a version not affected
   first, with their contributor count, the days they were sent and whether the copies are identical.
 - Only a signed feed is used, and receiving boxes never close a finding on community data: a shared "not affected"
@@ -151,7 +152,7 @@ and checks the quote with the same code a box uses.
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
 | `feed/questions.json` | The open questions boxes could not settle, rewritten on every aggregate run |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
-| `scripts/maintainer-summary.mjs` | Lists the maintainer's own files and who committed them, for the summary |
+| `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `.github/workflows/aggregate.yml` | Turns submissions into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 

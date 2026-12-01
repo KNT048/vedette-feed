@@ -1,13 +1,16 @@
-// Prints a Markdown section listing the feed maintainer's own submission files (maintainer/ on the submissions
-// branch) with the commit that added each one and the items it holds, newest first.
+// Builds the review summary (SUMMARY.md) of the aggregate workflow: first a section listing the feed maintainer's own
+// submission files (maintainer/ on the submissions branch), each with the commit that added it and the items it holds,
+// then the aggregator's own summary, the whole within a byte budget.
 //
 // The aggregator accepts an item from these files on the maintainer's word alone, without the agreement of other
-// boxes, so the reviewer must see who wrote each file. The commit author and committer are what the writer of the
-// commit claimed: anyone who can write to the submissions branch can claim any name. A file the reviewer did not
-// write themselves, or one written under the relay's identity, must not be merged.
+// boxes, so the reviewer must see who wrote each file. The commit author, committer and dates are what the writer of
+// the commit claimed: anyone who can write to the submissions branch can claim any name or date. Files are therefore
+// ordered by the branch history itself (newest first), never by a date. A file the reviewer did not write themselves,
+// or one written under the relay's identity, must not be merged.
 //
-// usage: node scripts/maintainer-summary.mjs <checkout of the submissions branch> [max bytes, default 20000]
-// The checkout needs its history (fetch-depth 0) for the commit of each file.
+// usage: node scripts/maintainer-summary.mjs <checkout of the submissions branch> [--summary FILE] [--max BYTES]
+// With --summary, prints the maintainer section followed by FILE, cut to --max bytes (default 60000) with a notice;
+// without, prints the maintainer section alone. The checkout needs its history (fetch-depth 0).
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -17,7 +20,12 @@ import { pathToFileURL } from "node:url";
 const RELAY_NAME = "vedette-feed-relay";
 const RELAY_EMAIL = "relay@vedette-feed.invalid";
 const MAX_FILE = 4 * 256 * 1024; // what the aggregator reads at most
-const MAX_FILES = 5000;
+export const MAX_FILES = 5000; // files looked at under maintainer/
+export const SECTION_MAX = 20000; // bytes of the maintainer section
+export const SUMMARY_MAX = 60000; // bytes of SUMMARY.md
+const NOTICE_ROOM = 600; // bytes kept free for the notices that say what was cut
+
+const bytes = (s) => Buffer.byteLength(s, "utf8");
 
 // md is untrusted text made safe for a Markdown table cell: printable characters only, at most n of them, and every
 // character that could start emphasis, code, a link, an image, HTML, a mention or a new cell escaped.
@@ -27,8 +35,10 @@ export function md(value, n = 80) {
   return s.replace(/[\\`*_{}[\]()<>#+!|~&@^]/g, (c) => "\\" + c);
 }
 
-function listFiles(dir) {
+// listFiles is every .json file under dir, at most maxFiles of them; more is true when there were others.
+function listFiles(dir, maxFiles) {
   const out = [];
+  let more = false;
   const walk = (d) => {
     let entries;
     try {
@@ -36,36 +46,51 @@ function listFiles(dir) {
     } catch {
       return;
     }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const e of entries) {
-      if (out.length >= MAX_FILES) return;
+      if (more) return;
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.isFile() && e.name.endsWith(".json")) out.push(p);
+      else if (e.isFile() && e.name.endsWith(".json")) {
+        if (out.length >= maxFiles) {
+          more = true;
+          return;
+        }
+        out.push(p);
+      }
     }
   };
   walk(dir);
-  return out;
+  return { files: out, more };
 }
 
-// commits are the commits that touched path, oldest first: { hash, author, authorEmail, committer, committerEmail, date }.
-function commits(repo, path) {
+// history reads the commits that touched maintainer/, newest first in the branch's topology (a commit is listed before
+// its parents whatever dates it claims): for each file, its commits oldest first and the position of the one that
+// added it.
+function history(repo) {
   let text;
   try {
-    text = execFileSync("git", ["-C", repo, "log", "--no-renames", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%cI", "--", path], {
-      encoding: "utf8",
-      maxBuffer: 16 << 20,
-    });
+    text = execFileSync(
+      "git",
+      ["-C", repo, "-c", "core.quotePath=false", "log", "--topo-order", "--no-renames", "--format=%x01%H%x00%an%x00%ae%x00%cn%x00%ce%x00%cI", "--name-only", "--", "maintainer/"],
+      { encoding: "utf8", maxBuffer: 256 << 20 },
+    );
   } catch {
-    return [];
+    return new Map();
   }
-  return text
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [hash, author, authorEmail, committer, committerEmail, date] = line.split("\0");
-      return { hash, author, authorEmail, committer, committerEmail, date };
-    })
-    .reverse();
+  const files = new Map();
+  text.split("\x01").filter(Boolean).forEach((chunk, position) => {
+    const [head, ...names] = chunk.split("\n");
+    const [hash, author, authorEmail, committer, committerEmail, date] = head.split("\0");
+    const c = { hash, author, authorEmail, committer, committerEmail, date, position };
+    for (const name of names) {
+      if (!name) continue;
+      const f = files.get(name) ?? { commits: [] };
+      f.commits.unshift(c); // the log is newest first: each older commit goes in front
+      files.set(name, f);
+    }
+  });
+  return files;
 }
 
 function readItems(path) {
@@ -80,77 +105,145 @@ function readItems(path) {
 }
 
 const isRelay = (name, email) => name === RELAY_NAME || email === RELAY_EMAIL;
+const who = (name, email) => `${md(name, 60)} \\<${md(email, 80)}\\>`;
 
-export function maintainerSummary(repo, maxBytes = 20000) {
-  const root = join(repo, "maintainer");
-  const files = listFiles(root).map((p) => {
-    const rel = relative(repo, p).split(sep).join("/");
-    const log = commits(repo, rel);
-    return { rel, path: p, added: log[0], later: log.slice(1) };
+// fileLines is the part of the section about one file: its heading and warnings, then one table row per item.
+function fileLines(f) {
+  const headLines = [`### ${md(f.rel, 120)}`, ""];
+  const a = f.commits[0];
+  if (!a) {
+    headLines.push("**No commit found for this file.** Do not merge until you know where it came from.", "");
+  } else {
+    headLines.push(
+      `Added in ${md(a.hash.slice(0, 12))} by ${who(a.author, a.authorEmail)}` +
+        (a.committer !== a.author || a.committerEmail !== a.authorEmail ? `, committed by ${who(a.committer, a.committerEmail)}` : "") +
+        ` (claimed date ${md(a.date, 32)}).`,
+      "",
+    );
+    if (f.commits.some((c) => isRelay(c.author, c.authorEmail) || isRelay(c.committer, c.committerEmail))) {
+      headLines.push("**Written under the relay's identity: the relay never writes here. Do not merge.**", "");
+    }
+    const later = f.commits.slice(1);
+    if (later.length > 0) {
+      headLines.push(`**Changed ${later.length} time(s) after it was added**, by ${[...new Set(later.map((c) => who(c.author, c.authorEmail)))].join(", ")}.`, "");
+    }
+  }
+  const r = readItems(f.path);
+  if (r.error) {
+    headLines.push(`The file is ${r.error}; the aggregator rejects it.`, "");
+    return { headLines, rows: [] };
+  }
+  headLines.push(`${r.items.length} item(s):`, "", "| CVE | Product | Line | Verdict | Quote check | Cited page |", "|---|---|---|---|---|---|");
+  const rows = r.items.map((it) => {
+    const o = it && typeof it === "object" ? it : {};
+    const p = o.product && typeof o.product === "object" ? o.product : {};
+    return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.line, 64)} | ${md(o.verdict, 16)} | ${md(o.quote_check, 12)} | ${md(o.url, 100)} |`;
   });
-  if (files.length === 0) return "";
-  files.sort((a, b) => (b.added?.date ?? "").localeCompare(a.added?.date ?? "") || a.rel.localeCompare(b.rel));
+  return { headLines, rows };
+}
 
-  const head = [
+// maintainerSummary is the maintainer section, at most maxBytes bytes of UTF-8 ("" when there are no files). Files come
+// newest first by the branch history; a file without a commit comes first. Every file, the first included, is cut to
+// the budget, and a cut is said at the top and at the bottom of the section.
+export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX_FILES } = {}) {
+  const { files: paths, more } = listFiles(join(repo, "maintainer"), maxFiles);
+  if (paths.length === 0) return "";
+  const log = history(repo);
+  const files = paths.map((p) => {
+    const rel = relative(repo, p).split(sep).join("/");
+    return { rel, path: p, commits: log.get(rel)?.commits ?? [] };
+  });
+  const order = (f) => (f.commits.length === 0 ? -1 : f.commits[0].position);
+  files.sort((a, b) => order(a) - order(b) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+
+  const intro = [
     "## The maintainer's own files",
     "",
     "Items in these files enter the feed on the maintainer's word alone, without the agreement of other boxes. " +
-      "Check that you wrote every file below: the author shown is what the commit claims, and anyone who can write " +
-      "to the submissions branch can claim any name.",
+      "Check that you wrote every file below: the author and date shown are what the commit claims, and anyone who " +
+      "can write to the submissions branch can claim any name. Files are listed newest first by the branch history.",
     "",
-  ];
-  const out = [...head];
-  let size = out.join("\n").length;
-  let listed = 0;
-  for (const f of files) {
-    const part = [`### ${md(f.rel, 120)}`, ""];
-    const a = f.added;
-    if (!a) {
-      part.push("**No commit found for this file.** Do not merge until you know where it came from.", "");
-    } else {
-      part.push(
-        `Added in ${md(a.hash.slice(0, 12))} on ${md(a.date, 32)} by ${md(a.author, 60)} \\<${md(a.authorEmail, 80)}\\>` +
-          (a.committer !== a.author || a.committerEmail !== a.authorEmail ? `, committed by ${md(a.committer, 60)} \\<${md(a.committerEmail, 80)}\\>` : "") +
-          ".",
-        "",
-      );
-      if ([a, ...f.later].some((c) => isRelay(c.author, c.authorEmail) || isRelay(c.committer, c.committerEmail))) {
-        part.push("**Written under the relay's identity: the relay never writes here. Do not merge.**", "");
-      }
-      if (f.later.length > 0) {
-        const who = [...new Set(f.later.map((c) => `${md(c.author, 60)} \\<${md(c.authorEmail, 80)}\\>`))].join(", ");
-        part.push(`**Changed ${f.later.length} time(s) after it was added**, by ${who}.`, "");
-      }
+  ].join("\n") + "\n";
+  const tooMany = more ? `**More than ${maxFiles} files are under maintainer/: only the first ${maxFiles} were read here.**\n\n` : "";
+  const budget = maxBytes - NOTICE_ROOM - bytes(intro) - bytes(tooMany);
+
+  const body = [];
+  let used = 0;
+  let filesCut = 0;
+  let itemsCut = 0;
+  const fits = (s) => used + bytes(s) + 1 <= budget;
+  const add = (s) => {
+    body.push(s);
+    used += bytes(s) + 1;
+  };
+  for (let i = 0; i < files.length; i++) {
+    const { headLines, rows } = fileLines(files[i]);
+    const head = headLines.join("\n");
+    if (!fits(head)) {
+      filesCut = files.length - i;
+      break;
     }
-    const r = readItems(f.path);
-    if (r.error) {
-      part.push(`The file is ${r.error}; the aggregator rejects it.`, "");
-    } else {
-      part.push(`${r.items.length} item(s):`, "", "| CVE | Product | Line | Verdict | Quote check | Cited page |", "|---|---|---|---|---|---|");
-      for (const it of r.items) {
-        const o = it && typeof it === "object" ? it : {};
-        const p = o.product && typeof o.product === "object" ? o.product : {};
-        part.push(
-          `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.line, 64)} | ${md(o.verdict, 16)} | ${md(o.quote_check, 12)} | ${md(o.url, 100)} |`,
-        );
-      }
-      part.push("");
+    add(head);
+    let shown = 0;
+    while (shown < rows.length && fits(rows[shown])) add(rows[shown++]);
+    if (shown < rows.length) {
+      itemsCut = rows.length - shown;
+      filesCut = files.length - i - 1;
+      body.push("", `**${itemsCut} more item(s) of this file are not listed here.**`);
+      break;
     }
-    const text = part.join("\n");
-    if (size + text.length > maxBytes && listed > 0) break;
-    out.push(text);
-    size += text.length + 1;
-    listed++;
+    if (rows.length > 0) add("");
   }
-  if (listed < files.length) out.push(`${files.length - listed} older file(s) not listed here; see maintainer/ on the submissions branch.`, "");
-  return out.join("\n") + "\n";
+  let notice = "";
+  if (filesCut > 0 || itemsCut > 0) {
+    const parts = [];
+    if (itemsCut > 0) parts.push(`${itemsCut} item(s) of the last file listed`);
+    if (filesCut > 0) parts.push(`${filesCut} older file(s)`);
+    notice = `**This list is cut: ${parts.join(" and ")} are not shown. Read maintainer/ on the submissions branch before merging.**\n\n`;
+  }
+  return intro + tooMany + notice + body.join("\n") + "\n" + (notice ? "\n" + notice : "");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [repo, max] = process.argv.slice(2);
-  if (!repo) {
-    process.stderr.write("usage: node scripts/maintainer-summary.mjs <checkout of the submissions branch> [max bytes]\n");
-    process.exit(2);
-  }
-  process.stdout.write(maintainerSummary(repo, max ? Number(max) : undefined));
+// cutUTF8 is the longest start of s, cut at the last line break, that takes at most n bytes of UTF-8.
+function cutUTF8(s, n) {
+  const b = Buffer.from(s, "utf8");
+  if (b.length <= n) return s;
+  let end = n;
+  while (end > 0 && (b[end] & 0xc0) === 0x80) end--; // never inside a character
+  const head = b.subarray(0, end).toString("utf8");
+  const nl = head.lastIndexOf("\n");
+  return nl > 0 ? head.slice(0, nl + 1) : head;
 }
+
+// compose is the maintainer section followed by the aggregator's summary, at most max bytes of UTF-8: the section is
+// kept whole (it is itself capped) and the summary is cut, with a notice, when the two do not fit.
+export function compose(section, summary, max = SUMMARY_MAX) {
+  section = cutUTF8(section, Math.max(0, max - NOTICE_ROOM));
+  const room = max - bytes(section);
+  if (bytes(summary) <= room) return section + summary;
+  const kept = cutUTF8(summary, Math.max(0, room - NOTICE_ROOM));
+  const left = bytes(summary) - bytes(kept);
+  return section + kept + `\n**The summary is cut here: ${left} more bytes are not shown. Run the aggregator locally to read all of it.**\n`;
+}
+
+function main(argv) {
+  const usage = "usage: node scripts/maintainer-summary.mjs <checkout of the submissions branch> [--summary FILE] [--max BYTES]\n";
+  let repo;
+  let summary;
+  let max = SUMMARY_MAX;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--summary") summary = argv[++i];
+    else if (argv[i] === "--max") max = Number(argv[++i]);
+    else if (!repo) repo = argv[i];
+    else repo = undefined;
+  }
+  if (!repo || (summary !== undefined && !summary) || !(max > 2 * NOTICE_ROOM)) {
+    process.stderr.write(usage);
+    return 2;
+  }
+  const section = maintainerSummary(repo, { maxBytes: Math.min(SECTION_MAX, Math.floor(max / 3)) });
+  process.stdout.write(summary === undefined ? section : compose(section, readFileSync(summary, "utf8"), max));
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main(process.argv.slice(2));

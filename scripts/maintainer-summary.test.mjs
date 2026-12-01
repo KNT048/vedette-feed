@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { maintainerSummary, md } from "./maintainer-summary.mjs";
+import { compose, maintainerSummary, md } from "./maintainer-summary.mjs";
 
 const item = (patch = {}) => ({
   cve: "CVE-2024-3400", product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os" }, line: "10.2", verdict: "affected",
@@ -22,6 +22,10 @@ function commit(dir, path, body, who, date) {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), typeof body === "string" ? body : JSON.stringify(body));
   execFileSync("git", ["-C", dir, "add", "--", path]);
+  commitStaged(dir, who, date);
+}
+
+function commitStaged(dir, who, date) {
   execFileSync("git", ["-C", dir, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "add"], {
     env: { ...process.env, GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
   });
@@ -97,10 +101,83 @@ test("the section is capped, older files counted", () => {
     for (let i = 0; i < 30; i++) {
       commit(dir, `maintainer/2026/12/01/${String(i).padStart(8, "0")}.json`, { items: Array.from({ length: 10 }, () => item()) }, owner, `2026-12-01T09:${String(i).padStart(2, "0")}:00Z`);
     }
-    const out = maintainerSummary(dir, 6000);
-    assert.ok(out.length < 8000, String(out.length));
-    assert.match(out, /older file\(s\) not listed here/);
+    const out = maintainerSummary(dir, { maxBytes: 6000 });
+    assert.ok(Buffer.byteLength(out) <= 6000, String(Buffer.byteLength(out)));
+    assert.match(out, /^\*\*This list is cut: .*older file\(s\) are not shown/m);
+    assert.equal(out.match(/This list is cut/g).length, 2, "said at the top and at the bottom");
     assert.ok(out.includes("00000029.json"), "the newest is listed");
+    assert.ok(!out.includes("00000000.json"), "the oldest is not");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("files are ordered by the branch history, not by the dates commits claim", () => {
+  const dir = repo();
+  try {
+    commit(dir, "maintainer/2026/12/05/aaaaaaaa.json", { items: [item()] }, owner, "2026-12-05T09:00:00Z");
+    // added later in the history, back-dated by its writer
+    commit(dir, "maintainer/2020/01/01/bbbbbbbb.json", { items: [item({ cve: "CVE-2024-0012" })] }, { name: "Someone", email: "x@example.net" }, "2020-01-01T00:00:00Z");
+    const out = maintainerSummary(dir);
+    assert.ok(out.indexOf("bbbbbbbb") < out.indexOf("aaaaaaaa"), "the back-dated file is the newest one");
+    assert.match(out, /claimed date 2020-01-01/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a huge first file is cut to the budget, counted in UTF-8 bytes", () => {
+  const dir = repo();
+  try {
+    const items = Array.from({ length: 800 }, (_, i) => item({ cve: `CVE-2024-${10000 + i}`, line: "日本語".repeat(20), url: "https://例え.example/" + "ü".repeat(90) }));
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { items }, owner, "2026-12-01T09:00:00Z");
+    const out = maintainerSummary(dir, { maxBytes: 8000 });
+    assert.ok(Buffer.byteLength(out) <= 8000, String(Buffer.byteLength(out)));
+    assert.match(out, /more item\(s\) of this file are not listed here/);
+    assert.match(out, /This list is cut: \d+ item\(s\) of the last file listed are not shown/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("more files than are read: a warning, not a silent drop", () => {
+  const dir = repo();
+  try {
+    mkdirSync(join(dir, "maintainer/2026/12/01"), { recursive: true });
+    for (let i = 0; i < 5; i++) writeFileSync(join(dir, `maintainer/2026/12/01/${i}.json`), JSON.stringify({ items: [item()] }));
+    execFileSync("git", ["-C", dir, "add", "--", "maintainer"]);
+    commitStaged(dir, owner, "2026-12-01T09:00:00Z");
+    const out = maintainerSummary(dir, { maxFiles: 3 });
+    assert.match(out, /More than 3 files are under maintainer\/: only the first 3 were read here/);
+    assert.equal((out.match(/^### /gm) || []).length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the review summary never exceeds its budget and says where it is cut", () => {
+  const section = "## The maintainer's own files\n\n" + "x".repeat(15000) + "\n";
+  const summary = Array.from({ length: 3000 }, (_, i) => `| CVE-2024-${i} | é ✓ 日本 | affected |`).join("\n") + "\n";
+  const out = compose(section, summary, 60000);
+  assert.ok(Buffer.byteLength(out) <= 60000, String(Buffer.byteLength(out)));
+  assert.ok(out.startsWith(section), "the maintainer section is kept whole");
+  assert.match(out, /The summary is cut here: \d+ more bytes are not shown/);
+  assert.ok(!out.includes("�"), "never cut inside a character");
+  assert.equal(compose(section, "short\n", 60000), section + "short\n");
+});
+
+test("the command writes the section and the summary within --max", () => {
+  const dir = repo();
+  try {
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { items: Array.from({ length: 400 }, () => item()) }, owner, "2026-12-01T09:00:00Z");
+    const summaryFile = join(dir, "summary.md");
+    writeFileSync(summaryFile, "# Summary\n" + "line of the aggregator's summary\n".repeat(5000));
+    const script = new URL("./maintainer-summary.mjs", import.meta.url).pathname;
+    const out = execFileSync(process.execPath, [script, dir, "--summary", summaryFile, "--max", "60000"], { encoding: "utf8" });
+    assert.ok(Buffer.byteLength(out) <= 60000);
+    assert.ok(out.startsWith("## The maintainer's own files"));
+    assert.match(out, /# Summary/);
+    assert.match(out, /The summary is cut here/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -80,9 +80,10 @@ jobs:
             --summary ../summary.md
 
       # The reviewer must see who wrote each of the maintainer's files: their items need no other box's agreement. The
-      # script comes from main; it only reads the files and the branch history.
-      - name: List the maintainer's files
-        run: node feed-main/scripts/maintainer-summary.mjs feed-submissions > maintainer.md
+      # script comes from main; it only reads the files and the branch history. It puts that list first and the
+      # aggregator's summary after it, within 60,000 bytes, and says where it cut either.
+      - name: Write the review summary
+        run: node feed-main/scripts/maintainer-summary.mjs feed-submissions --summary summary.md --max 60000 > review.md
 
       - name: Push the proposed feed to feed-update
         working-directory: feed-main
@@ -99,8 +100,7 @@ jobs:
           # feed-update belongs to this workflow: it is rebuilt from main on every run. The summary travels with it so
           # the maintainer's pull request (RELEASE.md) shows exactly what this run checked.
           git switch -C feed-update
-          # The maintainer's files come first: the summary is cut at 60,000 bytes and they must never be cut off.
-          cat ../maintainer.md ../summary.md | head -c 60000 > SUMMARY.md
+          cp ../review.md SUMMARY.md
           git add feed/research.json feed/questions.json SUMMARY.md
           git commit --quiet -m "Update the research feed"
           git push --force origin feed-update
