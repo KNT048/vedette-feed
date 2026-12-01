@@ -1,8 +1,10 @@
 name: Aggregate submissions
 
-# Every accepted submission the relay writes is a commit on the submissions branch. This workflow turns them into a
-# pull request against main that changes feed/research.json; a maintainer reviews and merges it, then signs and
-# releases the feed on their own machine (RELEASE.md). No signing key is ever available here.
+# Every accepted submission the relay writes is a commit on the submissions branch (submissions/), and the maintainer's
+# own research is a file under maintainer/ on the same branch. This workflow turns them into a proposed
+# feed/research.json and feed/questions.json (the questions boxes could not settle) on the feed-update branch; a
+# maintainer reviews and merges it, then signs and releases the feed on their own machine (RELEASE.md). No signing key
+# is ever available here.
 on:
   push:
     branches: [submissions]
@@ -19,7 +21,8 @@ concurrency:
 
 env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
-  # that commit's go.mod.
+  # that commit's go.mod. It must be a commit whose aggregator has --maintainer and --questions and reads questions and
+  # schemes (older ones fail on the flags below, and would refuse every submission the relay now writes).
   VEDETTE_FEED_COMMIT: "f85de35a34baffad8e545f8a32b08106ab467485"
   GO_VERSION: "1.26.11"
 
@@ -48,6 +51,8 @@ jobs:
           ref: submissions
           path: feed-submissions
           persist-credentials: false
+          fetch-depth: 0 # the history names the commit that added each of the maintainer's files
+          filter: blob:none # file contents of older commits are not needed
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -56,22 +61,31 @@ jobs:
 
       # The aggregator is pinned by commit and its module is verified against the Go checksum database. It validates
       # every item with the box's own rules, re-fetches each cited page and checks the quote, groups agreeing boxes,
-      # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts).
+      # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts). Items in the
+      # maintainer's own files are accepted on the maintainer's word; the questions boxes share are grouped into
+      # feed/questions.json, rewritten on every run.
       - name: Aggregate
         working-directory: feed-main
         run: |
-          mkdir -p ../feed-submissions/submissions
+          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer feed
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
             --submissions ../feed-submissions/submissions \
+            --maintainer ../feed-submissions/maintainer \
             --out feed/research.json \
+            --questions feed/questions.json \
             --summary ../summary.md
+
+      # The reviewer must see who wrote each of the maintainer's files: their items need no other box's agreement. The
+      # script comes from main; it only reads the files and the branch history.
+      - name: List the maintainer's files
+        run: node feed-main/scripts/maintainer-summary.mjs feed-submissions > maintainer.md
 
       - name: Push the proposed feed to feed-update
         working-directory: feed-main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- feed/research.json; then
+          if [ -z "$(git status --porcelain -- feed/research.json feed/questions.json)" ]; then
             echo "The feed is unchanged; nothing to propose." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -81,8 +95,9 @@ jobs:
           # feed-update belongs to this workflow: it is rebuilt from main on every run. The summary travels with it so
           # the maintainer's pull request (RELEASE.md) shows exactly what this run checked.
           git switch -C feed-update
-          head -c 60000 ../summary.md > SUMMARY.md
-          git add feed/research.json SUMMARY.md
+          # The maintainer's files come first: the summary is cut at 60,000 bytes and they must never be cut off.
+          cat ../maintainer.md ../summary.md | head -c 60000 > SUMMARY.md
+          git add feed/research.json feed/questions.json SUMMARY.md
           git commit --quiet -m "Update the research feed"
           git push --force origin feed-update
           cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"

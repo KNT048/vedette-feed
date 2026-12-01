@@ -22,5 +22,7 @@ jobs:
         run: |
           node --version
           node --test
+      - name: Scripts
+        run: node --test scripts/maintainer-summary.test.mjs
       - name: The feed file is well formed
         run: node scripts/statement.mjs feed/research.json

@@ -15,7 +15,8 @@ Everything shared is a fact about a product, never about the box or the network 
    writes the accepted ones as one JSON file to the `submissions` branch of this repository.
 3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on each push to `submissions`. It re-fetches
    every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
-   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch.
+   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. It also groups the
+   questions boxes share into `feed/questions.json`, most needed first, for the maintainer to research.
 4. A maintainer opens a pull request from `feed-update`, reviews and merges it, then signs `research.json` with the Vedette release key on
    their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
    reaches the relay or GitHub Actions.
@@ -126,6 +127,11 @@ and checks the quote with the same code a box uses.
   Pages anyone can write (issue trackers, bug and ticket systems, mailing list archives, forums, blogs, free hosting
   subdomains) never count.
 - The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run.
+- The maintainer's own research is a file under `maintainer/` on the `submissions` branch; the relay never writes
+  there. Its items are accepted on the maintainer's word, and are the only ones that may say the maintainer read
+  the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, with the commit
+  that added it and its author, and flags a file written under the relay's identity or changed after it was added.
+  The author is what the commit claims: check that you wrote each file before merging.
 - A person reviews every change before it is released. The summary lists items that would make a version not affected
   first, with their contributor count, the days they were sent and whether the copies are identical.
 - Only a signed feed is used, and receiving boxes never close a finding on community data: a shared "not affected"
@@ -138,13 +144,17 @@ and checks the quote with the same code a box uses.
 | `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
 | `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
 | `testdata/question-vectors.json` | The same for questions |
+| `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
+| `feed/questions.json` | The open questions boxes could not settle, rewritten on every aggregate run |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
+| `scripts/maintainer-summary.mjs` | Lists the maintainer's own files and who committed them, for the summary |
 | `.github/workflows/aggregate.yml` | Turns submissions into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
 The `submissions` branch holds one file per accepted submission at
-`submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`.
+`submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
+files under `maintainer/YYYY/MM/DD/`.
 
 ## Running the relay
 
@@ -209,6 +219,7 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
 
 ```sh
 cd relay && node --test
+node --test scripts/maintainer-summary.test.mjs   # from the repository root
 ```
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared

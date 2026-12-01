@@ -1,5 +1,6 @@
 // The shared vectors: the relay's verdict on every item and question matches the one recorded in the files,
-// which the reference implementation is checked against as well.
+// which the reference implementation is checked against as well. aggregator_expect and aggregator_reason are the
+// aggregator's stricter verdict (known schemes, canonical bounds): the relay checks only their shape and ignores them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
