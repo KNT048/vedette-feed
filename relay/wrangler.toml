@@ -27,4 +27,4 @@ RATE_LIMIT_PER_DAY = "4"
 # Replace the id with the one `wrangler kv namespace create RATE_KV` prints.
 [[kv_namespaces]]
 binding = "RATE_KV"
-id = "00000000000000000000000000000000"
+id = "9e17f382e3694014b5fe4983acfef019"

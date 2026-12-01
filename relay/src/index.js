@@ -1,13 +1,14 @@
 // Vedette research feed relay: a Cloudflare Worker with one endpoint, POST /v1/submit.
 //
-// A box sends the results of its own CVE research (facts about products, schema vedette.research.v1). The
-// relay validates every item as the box's reference code does, re-serialises only the validated fields and
-// writes them as one JSON file to the feed repository's submissions branch through the GitHub contents API.
+// A box sends the results of its own CVE research (facts about products, schema vedette.research.v1): items it
+// settled and questions it could not settle from public evidence. The relay validates every item and question
+// as the box's reference code does, re-serialises only the validated fields and writes them as one JSON file to
+// the feed repository's submissions branch through the GitHub contents API.
 //
 // Privacy: the client address is used only to derive a rate-limit key, HMAC-SHA256(RATE_SALT, address|day),
 // that expires after two days; the address itself is never stored, written or logged. Nothing is logged.
 
-import { MAX_BODY, checkSubmission, encodeItem, parseJSON } from "./validate.js";
+import { MAX_BODY, checkSubmission, parseBody } from "./validate.js";
 
 const PATH = "/v1/submit";
 const DEFAULT_LIMIT = 4;
@@ -48,16 +49,19 @@ async function handle(request, env) {
   const text = await readBody(request);
   if (text === null) return json(413, { error: `the body is larger than ${MAX_BODY} bytes` });
   if (text === undefined) return json(400, { error: "the body is not valid UTF-8" });
-  let body;
-  try {
-    body = parseJSON(text);
-  } catch {
-    return json(400, { error: "the body is not valid JSON" });
-  }
+  const parsed = parseBody(text);
+  if (parsed.error) return json(400, { error: parsed.error });
+  const body = parsed.value;
   const result = checkSubmission(body);
   if (result.error) return json(400, { error: result.error });
-  const answer = { accepted: result.accepted.length, rejected: result.rejected };
-  if (result.accepted.length === 0) return json(202, answer);
+  // accepted and rejected are about items (the answer older boxes read); questions are counted on their own.
+  const answer = {
+    accepted: result.accepted.length,
+    rejected: result.rejected,
+    questions_accepted: result.questionsAccepted.length,
+    questions_rejected: result.questionsRejected,
+  };
+  if (result.accepted.length === 0 && result.questionsAccepted.length === 0) return json(202, answer);
 
   // The slot is taken before the write: a client cannot hammer GitHub while it fails. A KV write that fails
   // (the free tier's daily write quota) refuses the submission, so the quota also bounds the commits.
@@ -67,9 +71,12 @@ async function handle(request, env) {
     schema: body.schema,
     contributor: result.contributor,
     box_version: result.boxVersion,
-    items: result.accepted.map(encodeItem),
+    items: result.accepted,
+    questions: result.questionsAccepted,
   };
-  const bytes = new TextEncoder().encode(JSON.stringify(file, null, 2) + "\n");
+  // Compact, one line: only the aggregator reads these files (people review its summary), and indenting a full
+  // submission would cost about a millisecond more of the CPU budget and a third more bytes to hash and encode.
+  const bytes = new TextEncoder().encode(JSON.stringify(file) + "\n");
   const digest = await sha256Hex(bytes);
   const path = `submissions/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${result.contributor}-${digest.slice(0, 8)}.json`;
   const ok = await writeFile(config, path, bytes, day);
@@ -156,8 +163,8 @@ async function readBody(request) {
   }
 }
 
-// writeFile creates the file on the submissions branch. The same contributor sending the same items on the
-// same day gives the same path: a file that already exists counts as written.
+// writeFile creates the file on the submissions branch. The same contributor sending the same items and
+// questions on the same day gives the same path: a file that already exists counts as written.
 async function writeFile(config, path, bytes, day) {
   const endpoint = `${GITHUB_API}/repos/${config.repo}/contents/${path}`;
   const headers = {
