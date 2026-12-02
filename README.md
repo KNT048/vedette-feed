@@ -4,28 +4,20 @@ Vedette boxes research which product versions a CVE affects: they read the publi
 that states the versions and check that the quote is really on the page. This repository shares those results
 between boxes, so that a box can use another box's checked reading of a product instead of researching it again.
 
-Everything shared is a fact about a product, never about the box or the network that produced it.
-
-**Help answer the unresolved CVEs.** [unresolved/](https://github.com/KNT048/vedette-feed/tree/unresolved/unresolved) on the `unresolved` branch lists the CVEs boxes could
-not settle from public evidence, known exploited first, each with a template for the answer; programs read the same
-list from [unresolved.json](https://raw.githubusercontent.com/KNT048/vedette-feed/unresolved/unresolved/unresolved.json). Anyone can answer one with a pull request that adds a file under `community/`:
-see [CONTRIBUTING.md](CONTRIBUTING.md).
+Everything shared is a fact about a product, never about the box or the network that produced it. The feed
+carries only what a box's own research settled: a CVE a box could not settle is not sent.
 
 ## How it works
 
 1. A box sends at most one submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of research
-   items, each a checked statement about one CVE and one product, and a list of questions, each a CVE and product
-   the box could not settle from public evidence.
-2. The relay validates every item and question with the same rules as the box, keeps only the known fields and
-   writes the accepted ones as one JSON file to the `submissions` branch of this repository.
+   items, each a checked statement about one CVE and one product.
+2. The relay validates every item with the same rules as the box, keeps only the known fields and writes the
+   accepted ones as one JSON file to the `submissions` branch of this repository.
 3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on a schedule (every six hours) and on
    demand, and reads everything on `submissions` each time. It re-fetches
    every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
-   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. It also reads the
-   answers under `community/` on `main`, checked like submissions, and groups the questions boxes share into the
-   unresolved CVEs, most needed first: it commits [unresolved/](https://github.com/KNT048/vedette-feed/tree/unresolved/unresolved) to the `unresolved` branch without review
-   (a list that identifies no box and changes nothing a box receives; one plain commit per run that changes it) and
-   writes the same list to `feed/questions.json` on `feed-update`. A push to `submissions` does not start it (that branch holds no workflows). GitHub turns the schedule off after 60 days
+   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. A push to
+   `submissions` does not start it (that branch holds no workflows). GitHub turns the schedule off after 60 days
    without activity in the repository; turn it on again in the Actions tab.
 4. A maintainer opens a pull request from `feed-update`, reviews and merges it, then signs `research.json` with the Vedette release key on
    their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
@@ -63,17 +55,6 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
       "line_rule": 1,
       "scheme": "dotted/1"
     }
-  ],
-  "questions": [
-    {
-      "cve": "CVE-2024-3400",
-      "product": { "cpe": "cpe:2.3:o:paloaltonetworks:pan-os" },
-      "line": "10.2",
-      "line_rule": 1,
-      "cause": "vendor_silent",
-      "record_modified": "2026-11-20T10:15:00Z",
-      "asked_at": "2026-11-30"
-    }
   ]
 }
 ```
@@ -96,30 +77,19 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
   direction-changing characters. Every rule (caps, patterns, dates) is the one in Vedette's reference
   implementation, package `core/communityfeed`. The shared vectors in
   [testdata/item-vectors.json](testdata/item-vectors.json) pin the relay and that implementation together.
-- An item with any field outside this list, at any level, is rejected.
-- `questions` (at most 500, may be absent) are the CVEs and products the box could not settle, so that the
-  maintainer and anyone else can research the ones many boxes share: they are published, grouped and without the
-  contributor, as the unresolved CVEs. `cause` says why, and is always about the product's public
-  evidence: `vendor_silent` (no vendor page states more than the CVE record), `page_unreadable` (the vendor's page
-  cannot be read by a program), `ai_unsure` (the pages were read and did not tell) or `pending_nvd` (NVD has not
-  listed the affected versions yet). `line`, `line_rule` and `product` follow the item's rules; `record_modified`
-  is the CVE record's date the box read and `asked_at` the day it last tried. A question with any other field, or
-  another cause, is rejected. The shared vectors in [testdata/question-vectors.json](testdata/question-vectors.json)
-  pin these rules.
-- `items` may be empty when there are questions; a submission with neither is refused.
-
-Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}], "questions_accepted": m,
-"questions_rejected": [{"index": j, "reason": "..."}]}`, where `accepted` and `rejected` count items and the
-indexes are positions in `items` and `questions`; `400` when the submission as a whole is malformed; `413` over
-256 KiB; `429` over the daily limit; `503` when the relay cannot store it (the box tries again the next day).
-A submission is written when at least one item or question is accepted.
+- An item with any field outside this list, at any level, is rejected; so is a submission with another top-level
+  field, except `questions`: older boxes also sent the CVEs they could not settle there, and the relay ignores that
+  field (it is never read or written), so their items are still accepted.
+Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}]}`, where the indexes are positions in
+`items`; `400` when the submission as a whole is malformed; `413` over 256 KiB; `429` over the daily limit; `503`
+when the relay cannot store it (the box tries again the next day). A submission is written when at least one item
+is accepted.
 
 ### Never collected
 
 The installed version, device names, addresses, MAC addresses or host names, user or organisation names, keys,
-tokens, prompts, page text and quotes the box did not find have no field in the schema, so they cannot be sent.
-A question carries only the CVE, the product's standard identifier, the release line and one of four causes; why
-a box itself could not go further (its research budget, its settings, a person's choice) is never sent. The relay sees the client's IP address, as every web server does, but does not store it:
+tokens, prompts, page text and quotes the box did not find have no field in the schema, so they cannot be sent,
+and neither are the CVEs a box could not settle. The relay sees the client's IP address, as every web server does, but does not store it:
 the daily rate limit is counted under `HMAC-SHA256(secret salt, address | day)`, a key that expires after two
 days. The relay writes no logs, and the committed files carry only the validated fields, a fixed bot identity
 and the day.
@@ -152,16 +122,9 @@ and checks the quote with the same code a box uses.
   day plus one). The item leaves the feed, boxes close a finding it alone opened, and the same fact sent again by
   boxes is held. The withdrawal is in force while its file exists; the maintainer publishes the fact again with an
   item researched after the withdrawal date, or by deleting the file. A withdrawal under `submissions/` is refused.
-- Answers anyone proposes under `community/` (`community/CVE-YYYY-NNNN/NAME.json`, schema
-  `vedette.research.community.v1`, [CONTRIBUTING.md](CONTRIBUTING.md)) are treated like submissions, whoever merged
-  them: the same strict format and size caps, every item of its folder's CVE, the page read again and the quote checked,
-  and the rules above. A quote read by eye and a withdrawal are refused there, and all community files together count as
-  one contributor. A pull request that adds one is checked by `.github/workflows/community.yml`, which runs the pinned
-  aggregator on the changed files only, as data, with a read-only token. The summary lists the result of every
-  community item.
 - A person reviews every change before it is released. The summary lists items that would make a version not affected
   first, with their contributor count, the days they were sent and whether the copies are identical.
-- Only a signed feed is used, and receiving boxes never close a finding on community data: a shared "not affected"
+- Only a signed feed is used, and receiving boxes never close a finding on shared data: a shared "not affected"
   waits for a person to confirm.
 
 ## Layout
@@ -170,23 +133,18 @@ and checks the quote with the same code a box uses.
 |---|---|
 | `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
 | `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
-| `testdata/question-vectors.json` | The same for questions |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
-| `feed/questions.json` | The unresolved CVEs as a file (on `feed-update`; the same list as `unresolved/unresolved.json`), rewritten on every aggregate run |
-| `unresolved/` (on the `unresolved` branch) | The unresolved CVEs, rewritten by every aggregate run: an index, a page per CVE in a folder per year with an answer template, and `unresolved.json` (raw: `https://raw.githubusercontent.com/KNT048/vedette-feed/unresolved/unresolved/unresolved.json`) |
-| `community/` | Answers to unresolved CVEs proposed with pull requests ([CONTRIBUTING.md](CONTRIBUTING.md)) |
-| `testdata/community-vectors.json` | Community files with the verdict the aggregator gives each (a copy of the aggregator's test vectors) |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
-| `.github/workflows/aggregate.yml` | Turns submissions and community answers into a proposed feed on the `feed-update` branch, and publishes `unresolved/` on the `unresolved` branch |
-| `.github/workflows/community.yml` | Checks the community answers a pull request adds |
+| `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
-files under `maintainer/YYYY/MM/DD/`.
+files under `maintainer/YYYY/MM/DD/`. Files the relay wrote before it stopped storing questions may still carry a
+`questions` list; the aggregator ignores it and reads their items as usual.
 
 ## Running the relay
 
@@ -198,7 +156,7 @@ files under `maintainer/YYYY/MM/DD/`.
   write.
 - 100,000 requests a day and 10 ms of CPU per request: handling a full 256 KiB submission (read, validate,
   encode, rate-limit key) takes about 5 ms in the Workers runtime (`wrangler dev`, median of 25; at most 7 ms).
-  Bodies built to cost the most take no more than an ordinary full one: 500 questions with items, quotes full of
+  Bodies built to cost the most take no more than an ordinary full one: 500 items, quotes full of
   non-ASCII characters, or cited pages whose 2,000-byte addresses are hundreds of escaped query keys (a query is
   read in a few passes, whatever its shape). On a slower machine, where an ordinary full body takes 7 to 9 ms,
   each of these takes 6 to 9 ms (`wrangler dev`, median of 15). A body is parsed once, plainly; one with a
@@ -243,14 +201,12 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
    asks for `contents: write` itself and never opens or approves pull requests.
 4. Rulesets: on `main`, require a pull request (a sole maintainer cannot approve their own; raise it to one approval when there are two), block force pushes and deletions, and allow no
    bypass. The relay's token can write contents, so this is what keeps it (or anyone holding it) away from the
-   released feed. On `submissions`, block force pushes and deletions. On `unresolved`, at most the same: the
-   aggregate workflow pushes a plain commit there on each run that changes the list, so it must not require a pull
-   request.
+   released feed. On `submissions`, block force pushes and deletions.
 5. The relay token: a fine-grained personal access token, repository access "Only select repositories" with only
    this repository, permission Contents: Read and write, nothing else, with an expiry date. Store it only with
    `wrangler secret put GITHUB_TOKEN`; renew it before it expires.
 6. To move to a newer aggregator, change `VEDETTE_FEED_COMMIT` (and `GO_VERSION` with it) in
-   `.github/workflows/aggregate.yml` and `.github/workflows/community.yml` through a pull request.
+   `.github/workflows/aggregate.yml` through a pull request.
 
 ## Tests
 
@@ -261,12 +217,12 @@ node --test scripts/maintainer-summary.test.mjs   # from the repository root
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared
 vectors, extra fields at every level, the body cap, the daily limit per address and per IPv6 /64, that no address
-reaches a file or a KV key, cited-page rules, quotes, ranges, schemes, questions and their causes, normalisation
-and GitHub failures.
+reaches a file or a KV key, cited-page rules, quotes, ranges, schemes, that the questions older boxes send are
+never written, normalisation and GitHub failures.
 
 ## Licence
 
-The feed data (`feed/`, `community/`, `testdata/` and the files on the `submissions` and `unresolved` branches) is dedicated to the public domain
+The feed data (`feed/`, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
 under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
 conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
 address accompanies it, included as a citation; the page's own terms still apply to it.

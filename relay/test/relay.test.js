@@ -33,6 +33,7 @@ function item(patch = {}) {
   };
 }
 
+// question is what an older box still sends beside its items: the relay ignores it.
 function question(patch = {}) {
   return {
     cve: "CVE-2024-3400",
@@ -46,9 +47,9 @@ function question(patch = {}) {
   };
 }
 
-// submission is a body as the reference encoder writes it: items and questions are always present.
+// submission is a body as the reference encoder writes it: the items only.
 function submission(items, patch = {}) {
-  return { schema: "vedette.research.v1", contributor: CONTRIBUTOR, box_version: "0.1.12", items, questions: [], ...patch };
+  return { schema: "vedette.research.v1", contributor: CONTRIBUTOR, box_version: "0.1.12", items, ...patch };
 }
 
 class FakeKV {
@@ -119,7 +120,7 @@ function written(call) {
 test("a valid submission is written once, with exactly the validated fields", async () => {
   const r = await send(submission([item()]));
   assert.equal(r.status, 202);
-  assert.deepEqual(r.body, { accepted: 1, rejected: [], questions_accepted: 0, questions_rejected: [] });
+  assert.deepEqual(r.body, { accepted: 1, rejected: [] });
   assert.equal(calls.length, 1);
   const call = calls[0];
   assert.equal(call.init.method, "PUT");
@@ -193,15 +194,11 @@ test("schema, contributor, box version and item count are checked", async () => 
     { contributor: "c-abc" },
     { box_version: "0.1.12 build 7" },
     { box_version: 12 },
-    { items: [] },
-    { items: [], questions: null },
-    { items: [], questions: [] },
+    { items: null },
     { items: null, questions: [question()] },
     { items: "x" },
     { items: Array.from({ length: 501 }, () => null) },
-    { questions: "x" },
-    { questions: { 0: question() } },
-    { questions: Array.from({ length: 501 }, () => null) },
+    { verdicts: [] },
   ]) {
     const r = await send(submission([item()], patch));
     assert.equal(r.status, 400, JSON.stringify(patch).slice(0, 60));
@@ -411,13 +408,11 @@ test("a relay without its secrets or KV refuses with 503", async () => {
 });
 
 test("the answer is what the box parses", async () => {
-  const r = await send(submission([item(), item({ verdict: "unsure" })], { questions: [question(), question({ cause: "ai_budget" })] }));
+  const r = await send(submission([item(), item({ verdict: "unsure" })]));
   assert.equal(r.status, 202);
-  // accepted and rejected keep their meaning (items) for a box that reads only them
-  assert.deepEqual(Object.keys(r.body), ["accepted", "rejected", "questions_accepted", "questions_rejected"]);
+  assert.deepEqual(Object.keys(r.body), ["accepted", "rejected"]);
   assert.equal(r.body.accepted, 1);
-  assert.equal(r.body.questions_accepted, 1);
-  for (const x of [...r.body.rejected, ...r.body.questions_rejected]) {
+  for (const x of r.body.rejected) {
     assert.ok(Number.isInteger(x.index));
     assert.ok(x.reason.length <= 64 && /^[ -~]+$/.test(x.reason));
   }
@@ -433,99 +428,41 @@ test("items without a valid scheme are rejected", async () => {
 });
 
 test("an item whose quote a person checked is refused: a box never sends one", async () => {
-  const r = await send(submission([item({ quote_check: "person" })], { questions: [question()] }));
+  const r = await send(submission([item({ quote_check: "person" }), item({ line: "5.2" })]));
   assert.equal(r.status, 202);
   assert.deepEqual(r.body.rejected, [{ index: 0, reason: "quote_check" }]);
   const { text, file } = written(calls[0]);
-  assert.deepEqual(file.items, []);
+  assert.deepEqual(file.items, [item({ line: "5.2" })]);
   assert.ok(!text.includes("person"));
 });
 
-test("questions alone are written, with exactly their validated fields", async () => {
-  const qs = [question(), question({ cause: "page_unreadable", product: { purl: "pkg:npm/lodash" }, line: "" })];
-  const r = await send(submission([], { questions: qs }));
-  assert.equal(r.status, 202);
-  assert.deepEqual(r.body, { accepted: 0, rejected: [], questions_accepted: 2, questions_rejected: [] });
-  assert.equal(calls.length, 1);
-  assert.equal(kv.puts.length, 1, "a written submission takes a rate-limit slot");
-  const { file } = written(calls[0]);
-  assert.deepEqual(file, submission([], { questions: qs }));
-  assert.deepEqual(Object.keys(file.questions[0]), ["cve", "product", "line", "line_rule", "cause", "record_modified", "asked_at"]);
+// An older box still sends the CVEs it could not settle as "questions". The feed takes researched items only: the key is
+// allowed whatever it holds, never read and never written, and the box still gets its 202 for its items.
+test("the questions an older box sends are ignored and never written", async () => {
+  for (const [i, questions] of [[question(), question({ cause: "ai_budget", installed_version: "10.2.9" })], [], null, "x", { 0: question() },
+    Array.from({ length: 501 }, () => null)].entries()) {
+    const r = await send(submission([item({ line: `5.${i}` })], { questions }), { ip: `198.51.100.${i + 1}` });
+    assert.equal(r.status, 202, JSON.stringify(questions).slice(0, 40));
+    assert.deepEqual(r.body, { accepted: 1, rejected: [] });
+    const { text, file } = written(calls.at(-1));
+    assert.deepEqual(file, submission([item({ line: `5.${i}` })]));
+    assert.ok(!text.includes("questions") && !text.includes("CVE-2024-3400"));
+  }
 });
 
-test("items and questions are written together in one file", async () => {
-  const r = await send(submission([item()], { questions: [question()] }));
-  assert.equal(r.status, 202);
-  assert.equal(calls.length, 1);
-  assert.deepEqual(written(calls[0]).file, submission([item()], { questions: [question()] }));
-});
-
-test("a submission without the questions field is read as one without questions", async () => {
-  const { questions: _, ...body } = submission([item()]);
-  assert.equal((await send(body)).status, 202);
-  assert.deepEqual(written(calls[0]).file, submission([item()]));
-  assert.equal((await send(submission([item({ line_rule: 2 })], { questions: null }))).status, 202);
-  assert.deepEqual(written(calls[1]).file.questions, []);
-});
-
-test("a question with an extra field at any level is rejected and never written", async () => {
-  const r = await send(submission([], {
-    questions: [
-      question(),
-      question({ installed_version: "10.2.9", cve: "CVE-2021-44228" }),
-      question({ product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os", version: "10.2.9" } }),
-      question({ verdict: "affected" }),
-      question({ CVE: "CVE-2024-3400" }),
-    ],
-  }));
-  assert.equal(r.status, 202);
-  assert.equal(r.body.questions_accepted, 1);
-  assert.deepEqual(r.body.questions_rejected, [
-    { index: 1, reason: "unknown field installed_version" },
-    { index: 2, reason: "unknown field product.version" },
-    { index: 3, reason: "unknown field verdict" },
-    { index: 4, reason: "unknown field CVE" },
-  ]);
-  const { text } = written(calls[0]);
-  assert.ok(!text.includes("10.2.9"));
-  assert.ok(!text.includes("CVE-2021-44228"));
-});
-
-test("only causes about the product's public evidence are accepted", async () => {
-  const fromBox = ["needs_reading", "ai_budget", "needs_person", "version_needed", "identity_unproven", "distro_silent", ""];
-  const onWire = ["vendor_silent", "page_unreadable", "ai_unsure", "pending_nvd"];
-  const r = await send(submission([], { questions: [...onWire, ...fromBox].map((cause) => question({ cause })) }));
-  assert.equal(r.body.questions_accepted, onWire.length);
-  assert.deepEqual(r.body.questions_rejected, fromBox.map((_, i) => ({ index: onWire.length + i, reason: "cause" })));
-  assert.deepEqual(written(calls[0]).file.questions.map((q) => q.cause), onWire);
-});
-
-test("question fields are validated in the reference order", async () => {
-  const r = await send(submission([], {
-    questions: [
-      question({ cve: "CVE-24-1" }),
-      question({ product: {} }),
-      question({ product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os:10.2" } }),
-      question({ product: { purl: "pkg:npm/lodash@4.17.20" } }),
-      question({ line: "10.2/x" }),
-      question({ line_rule: 0, cause: "x" }),
-      question({ record_modified: "2026-11-20", asked_at: "" }),
-      question({ asked_at: "2026-11-30T08:00:00Z" }),
-      question({ line_rule: "1" }),
-    ],
-  }));
-  assert.equal(r.body.questions_accepted, 0);
-  assert.deepEqual(r.body.questions_rejected.map((x) => x.reason), [
-    "cve", "product: no standard id", "product.cpe", "product.purl", "line", "line_rule", "record_modified", "asked_at",
-    "line_rule: not an integer",
-  ]);
-  assert.equal(calls.length, 0, "nothing accepted: nothing written");
-  assert.equal(kv.puts.length, 0, "nothing accepted: no rate-limit slot taken");
+test("a body with questions and no items writes nothing and takes no rate-limit slot", async () => {
+  for (const patch of [{ questions: [question()] }, {}]) {
+    const r = await send(submission([], patch));
+    assert.equal(r.status, 202);
+    assert.deepEqual(r.body, { accepted: 0, rejected: [] });
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(kv.puts.length, 0);
 });
 
 test("a line_rule written with a fraction or an exponent refuses the whole body", async () => {
   for (const literal of ["1.5", "1.0", "1e0", "-1E2"]) {
-    const body = JSON.stringify(submission([item()], { questions: [question()] })).replace('"line_rule":1,"cause"', `"line_rule":${literal},"cause"`);
+    const body = JSON.stringify(submission([item()])).replace('"line_rule":1,"scheme"', `"line_rule":${literal},"scheme"`);
     const r = await send(body);
     assert.equal(r.status, 400, literal);
     assert.deepEqual(r.body, { error: "line_rule: not an integer" });
@@ -566,37 +503,11 @@ test("a full body of numbers behind a fractional line_rule costs one plain parse
   assert.deepEqual(plain.filter(Boolean), [], "never a reviver");
 });
 
-test("questions are normalised and duplicates dropped", async () => {
-  const r = await send(submission([], {
-    questions: [
-      question(),
-      question({ cve: " cve-2024-3400 ", product: { cpe: "CPE:2.3:O:PaloAltoNetworks:PAN-OS" } }),
-      question({ cause: "ai_unsure" }),
-      question({ product: { purl: "PKG:NPM/lodash" } }),
-      question({ product: { purl: "pkg:npm/lodash" } }),
-    ],
-  }));
-  assert.equal(r.body.questions_accepted, 3);
-  assert.deepEqual(r.body.questions_rejected, [{ index: 1, reason: "duplicate of question 0" }, { index: 4, reason: "duplicate of question 3" }]);
-  assert.deepEqual(written(calls[0]).file.questions[2].product, { purl: "pkg:npm/lodash" });
-});
-
-test("items and questions are counted apart: rejecting one never rejects the other", async () => {
-  const r = await send(submission([item({ verdict: "unsure" }), item()], { questions: [question({ cause: "x" }), question()] }));
-  assert.deepEqual(r.body, {
-    accepted: 1,
-    rejected: [{ index: 0, reason: "verdict" }],
-    questions_accepted: 1,
-    questions_rejected: [{ index: 0, reason: "cause" }],
-  });
-});
-
-test("a full-size body of 500 questions and items is read and written", async () => {
-  const qs = Array.from({ length: 500 }, (_, i) => question({ cve: `CVE-2025-${10000 + i}` }));
+test("a full-size body of items is read and written", async () => {
   const items = [];
-  let body = submission(items, { questions: qs });
+  let body = submission(items);
   for (let i = 0; ; i++) {
-    const next = submission([...items, item({ cve: `CVE-2024-${10000 + i}` })], { questions: qs });
+    const next = submission([...items, item({ cve: `CVE-2024-${10000 + i}` })]);
     if (JSON.stringify(next).length > MAX_BODY) break;
     items.push(next.items.at(-1));
     body = next;
@@ -605,29 +516,28 @@ test("a full-size body of 500 questions and items is read and written", async ()
   const r = await send(body);
   assert.equal(r.status, 202);
   assert.equal(r.body.accepted, items.length);
-  assert.equal(r.body.questions_accepted, 500);
   assert.deepEqual(written(calls[0]).file, body);
 });
 
-// testdata/relay-files holds files as the relay writes them (items and questions, questions only, items only), laid
-// out as the aggregator reads a submissions directory. Its decoder is tested on them; here each is sent back to the
-// relay, which must write the same bytes under the same name.
+// testdata/relay-files holds files as the relay writes them (items only), laid out as the aggregator reads a submissions
+// directory. Each is sent back to the relay, which must write the same bytes under the same name; sent as an older box
+// sends it (with questions beside the items), it is written the same.
 test("the relay writes the shared relay-file fixtures byte for byte", async () => {
   const root = new URL("../../testdata/relay-files/2026/12/01/", import.meta.url);
   const names = readdirSync(root).filter((n) => n.endsWith(".json")).sort();
-  assert.equal(names.length, 3);
-  const shapes = [];
-  for (const [i, name] of names.entries()) {
+  assert.equal(names.length, 2);
+  let ip = 1;
+  for (const name of names) {
     const text = readFileSync(new URL(name, root), "utf8");
-    const r = await send(text.trimEnd(), { ip: `198.51.100.${i + 1}` });
-    assert.equal(r.status, 202, name);
-    const call = calls.at(-1);
-    assert.ok(call.url.endsWith("/" + name), `${call.url} is not ${name}`);
-    assert.equal(written(call).text, text, name);
     const file = JSON.parse(text);
-    assert.equal(r.body.accepted, file.items.length, name);
-    assert.equal(r.body.questions_accepted, file.questions.length, name);
-    shapes.push([file.items.length > 0, file.questions.length > 0]);
+    assert.deepEqual(Object.keys(file), ["schema", "contributor", "box_version", "items"], name);
+    for (const body of [text.trimEnd(), JSON.stringify({ ...file, questions: [question()] })]) {
+      const r = await send(body, { ip: `198.51.100.${ip++}` });
+      assert.equal(r.status, 202, name);
+      assert.equal(r.body.accepted, file.items.length, name);
+      const call = calls.at(-1);
+      assert.ok(call.url.endsWith("/" + name), `${call.url} is not ${name}`);
+      assert.equal(written(call).text, text, name);
+    }
   }
-  assert.deepEqual(shapes.sort(), [[false, true], [true, false], [true, true]], "items and questions, questions only, items only");
 });
