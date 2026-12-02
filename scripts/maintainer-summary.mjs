@@ -136,11 +136,13 @@ function readWithdrawals(path) {
 }
 
 // bounds is a claim's versions as one cell: "introduced <= v < fixed", "introduced <= v <= last_affected" or "introduced and later".
+// Every field is the file's own (untrusted) value: each is read as text first, so no value can break the summary.
 function bounds(o) {
+  const text = (v) => (typeof v === "string" ? v : v === undefined || v === null ? "" : JSON.stringify(v));
   if (o.scope === "default") return "default";
-  const from = `from ${o.introduced}`;
-  if (o.fixed) return `${from} before ${o.fixed}`;
-  if (o.last_affected) return `${from} up to ${o.last_affected}`;
+  const from = `from ${text(o.introduced) || "(none)"}`;
+  if (o.fixed) return `${from} before ${text(o.fixed)}`;
+  if (o.last_affected) return `${from} up to ${text(o.last_affected)}`;
   return `${from} and later`;
 }
 
@@ -173,12 +175,16 @@ function fileLines(f) {
     headLines.push(`The file is ${r.error}; the aggregator rejects it: the maintainer's directory holds withdrawals only.`, "");
     return { headLines, rows: [] };
   }
-  headLines.push(`${r.withdrawals.length} withdrawal(s):`, "", "| CVE | Product | Status | Scope | Bounds | Reason | Withdrawn on |", "|---|---|---|---|---|---|---|");
+  headLines.push(`${r.withdrawals.length} withdrawal(s):`, "", "| CVE | Product | Scheme | Status | Scope | Bounds | Reason | Withdrawn on |", "|---|---|---|---|---|---|---|---|");
   const rows = r.withdrawals.map((w) => {
-    const e = w && typeof w === "object" ? w : {};
-    const o = e.claim && typeof e.claim === "object" ? e.claim : {};
-    const p = o.product && typeof o.product === "object" ? o.product : {};
-    return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.status, 16)} | ${md(o.scope, 16)} | ${md(bounds(o), 100)} | ${md(e.reason, 300)} | ${md(e.withdrawn_at, 12)} |`;
+    try {
+      const e = w && typeof w === "object" ? w : {};
+      const o = e.claim && typeof e.claim === "object" ? e.claim : {};
+      const p = o.product && typeof o.product === "object" ? o.product : {};
+      return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.scheme, 32)} | ${md(o.status, 16)} | ${md(o.scope, 16)} | ${md(bounds(o), 100)} | ${md(e.reason, 300)} | ${md(e.withdrawn_at, 12)} |`;
+    } catch {
+      return "| (unreadable withdrawal) | | | | | | | |";
+    }
   });
   return { headLines, rows };
 }

@@ -89,7 +89,7 @@ test("text from a file cannot add Markdown, HTML, links or table cells", () => {
     const out = maintainerSummary(dir);
     const row = out.split("\n").find((l) => l.startsWith("| CVE-1"));
     assert.ok(row, out);
-    assert.equal(row.split(/(?<!\\)\|/).length, 9, "seven cells, no more");
+    assert.equal(row.split(/(?<!\\)\|/).length, 10, "eight cells, no more");
     assert.ok(!/(?<!\\)[<>[\]`*]/.test(row), row);
     assert.ok(!out.includes("<b>"));
     assert.equal(md("a‮b\nc"), "a b c");
@@ -220,7 +220,22 @@ test("a maintainer file of claims or of another schema is reported as rejected",
     const out = maintainerSummary(dir);
     assert.equal(out.match(/the aggregator rejects it/g).length, 2, out);
     assert.match(out, /not a withdrawal file \(schema vedette\.research\.v2\)/);
-    assert.match(out, /\| CVE-2024-3400 \| cpe:2\.3:o:paloaltonetworks:pan-os \| affected \| range \| from 10\.2 before 10\.2\.9 \| wrong page \| 2026-12-01 \|/);
+    assert.match(out, /\| CVE-2024-3400 \| cpe:2\.3:o:paloaltonetworks:pan-os \| dotted\/1 \| affected \| range \| from 10\.2 before 10\.2\.9 \| wrong page \| 2026-12-01 \|/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a value that is no text never breaks the summary, and a missing start reads as none", () => {
+  const dir = repo();
+  try {
+    const odd = item({ cve: "CVE-2024-0001", introduced: { toString: 1 }, fixed: { valueOf: 2 } });
+    const bare = item({ cve: "CVE-2024-0002", introduced: undefined });
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [odd, bare] }, owner, "2026-12-01T09:00:00Z");
+    const out = maintainerSummary(dir);
+    assert.ok(out.includes("| CVE-2024-0001"), out);
+    assert.ok(!out.includes("undefined"), out);
+    assert.ok(out.split("\n").find((l) => l.startsWith("| CVE-2024-0002")).includes("from \\(none\\)"), out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

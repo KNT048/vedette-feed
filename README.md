@@ -167,8 +167,7 @@ files under `maintainer/YYYY/MM/DD/`. The statement the release key signs begins
   Bodies built to cost the most take no more than an ordinary full one: 500 claims, quotes full of
   non-ASCII characters, or cited pages whose 2,000-byte addresses are hundreds of escaped query keys (a query is
   read in a few passes, whatever its shape). On a slower machine, where an ordinary full body takes 7 to 9 ms,
-  each of these takes 6 to 9 ms (`wrangler dev`, median of 15). A body is parsed once, plainly; one with a
-  `line_rule` written with a fraction or an exponent (which no box writes) is refused before it is parsed.
+  each of these takes 6 to 9 ms (`wrangler dev`, median of 15). A body is parsed once, plainly.
 - KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
   more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
   aggregator's agreement rules absorb.

@@ -63,9 +63,9 @@ jobs:
           cache: false
 
       # The aggregator is pinned by commit and its module is verified against the Go checksum database. It validates
-      # every item with the box's own rules, re-fetches each cited page and checks the quote, groups agreeing boxes,
-      # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts). Items in the
-      # maintainer's own files are accepted on the maintainer's word.
+      # every claim with the box's own rules, re-fetches each cited page and checks the quote, groups agreeing boxes,
+      # and writes a sorted, deterministic feed plus a Markdown summary (changes and held-back conflicts). The
+      # maintainer's files hold withdrawals only, which take a claim out of the feed on the maintainer's word.
       - name: Aggregate
         working-directory: feed-main
         run: |
@@ -76,7 +76,7 @@ jobs:
             --out feed/research.json \
             --summary ../summary.md
 
-      # The reviewer must see who wrote each of the maintainer's files: their items need no other box's agreement. The
+      # The reviewer must see who wrote each of the maintainer's files: a withdrawal needs no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the
       # aggregator's summary after it, within 60,000 bytes, and says where it cut either.
       - name: Write the review summary
