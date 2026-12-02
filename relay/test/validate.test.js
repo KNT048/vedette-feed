@@ -1,26 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOT_AN_INTEGER, canonicalPublicURL, checkItem, isFormat, isRecordTime, parseJSON, plainText } from "../src/validate.js";
-
-const hasSource = (() => {
-  let seen = false;
-  JSON.parse("1", (_k, v, c) => {
-    seen = Boolean(c && typeof c.source === "string");
-    return v;
-  });
-  return seen;
-})();
-
-test("a line_rule written with a fraction or an exponent is marked", { skip: !hasSource && "the engine does not expose JSON literal sources" }, () => {
-  assert.equal(parseJSON('{"line_rule": 1.0}').line_rule, NOT_AN_INTEGER);
-  assert.equal(parseJSON('{"line_rule":1e0}').line_rule, NOT_AN_INTEGER);
-  assert.equal(parseJSON('{"line_rule":1.0, "x": [12]}').x[0], 12);
-});
-
-test("a line_rule with a fraction is marked on every engine; integers stay numbers", () => {
-  assert.equal(parseJSON('{"line_rule": 1.5}').line_rule, NOT_AN_INTEGER);
-  assert.equal(parseJSON('{"line_rule": 12}').line_rule, 12);
-});
+import { canonicalPublicURL, checkClaim, isFormat, isRecordTime, plainText } from "../src/validate.js";
 
 test("format characters of Unicode 15 are refused, ordinary text is not", () => {
   for (const c of ["\u00ad", "\u0600", "\u061c", "\u200d", "\u2066", "\ufeff", "\ufffb", "\u{110bd}", "\u{1343f}", "\u{e007f}"]) {
@@ -67,13 +47,12 @@ test("a cited page address must already be in its written form", () => {
 
 test("without normalisation a lower-case CVE is invalid; with it, it is accepted", () => {
   const raw = {
-    cve: "cve-2014-6278", product: { cpe: "cpe:2.3:a:gnu:bash" }, line: "5.3", verdict: "affected", scope: null, basis: "stated",
-    url: "https://example.com/a", quote: "q", quote_check: "tool", model: "llama", researched_at: "2026-11-28", ranges: null,
-    applies_to: "line", reason: "other", record_modified: "2026-11-20T10:15:00Z", page_fetched: "2026-11-28", line_rule: 1,
-    scheme: "dotted/1",
+    cve: "cve-2014-6278", product: { cpe: "cpe:2.3:a:gnu:bash" }, scheme: "dotted/1", status: "affected", scope: "range", introduced: "0",
+    fixed: "4.3p30", last_affected: null, url: "https://example.com/a", quote: "fixed in 4.3p30 upstream", quote_check: "tool", model: "llama",
+    researched_at: "2026-11-28", record_modified: "2026-11-20T10:15:00Z",
   };
-  assert.equal(checkItem(raw).reason, "cve");
-  assert.equal(checkItem(raw, { normalise: true }).item.cve, "CVE-2014-6278");
+  assert.equal(checkClaim(raw).reason, "cve");
+  assert.equal(checkClaim(raw, { normalise: true }).claim.cve, "CVE-2014-6278");
 });
 
 // The per-key reading of a query the relay used before (Go's url.ParseQuery, then each key tested on its own),

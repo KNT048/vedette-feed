@@ -1,9 +1,8 @@
 // Builds the review summary (SUMMARY.md) of the aggregate workflow: first a section listing the feed maintainer's own
-// submission files (maintainer/ on the submissions branch), each with the commit that added it and the items it holds,
+// submission files (maintainer/ on the submissions branch), each with the commit that added it and the withdrawals it holds,
 // then the aggregator's own summary, the whole within a byte budget.
 //
-// The aggregator accepts an item from these files on the maintainer's word alone, without the agreement of other
-// boxes, so the reviewer must see who wrote each file. The commit author, committer and dates are what the writer of
+// The aggregator applies a withdrawal from these files on the maintainer's word alone, so the reviewer must see who wrote each file. The commit author, committer and dates are what the writer of
 // the commit claimed: anyone who can write to the submissions branch can claim any name or date. Files are therefore
 // ordered by the branch history itself (newest first), never by a date. A file the reviewer did not write themselves,
 // or one written under the relay's identity, must not be merged.
@@ -118,21 +117,39 @@ function mergeWarning(repo) {
   return lines.join("\n") + "\n\n";
 }
 
-function readItems(path) {
+const WITHDRAWAL_SCHEMA = "vedette.research.withdrawal.v2";
+
+// readWithdrawals reads a maintainer file: { withdrawals } for a withdrawal file (schema vedette.research.withdrawal.v2 with a
+// list of withdrawals), else { error }. The maintainer's directory holds nothing else: a file of claims or of another
+// schema is rejected by the aggregator.
+function readWithdrawals(path) {
   try {
     if (statSync(path).size > MAX_FILE) return { error: "larger than the aggregator reads" };
     const body = JSON.parse(readFileSync(path, "utf8"));
-    if (!body || !Array.isArray(body.items)) return { error: "no list of items" };
-    return { items: body.items };
+    if (!body || typeof body !== "object") return { error: "not a withdrawal file" };
+    if (body.schema !== WITHDRAWAL_SCHEMA) return { error: `not a withdrawal file (schema ${md(String(body.schema), 40)})` };
+    if (!Array.isArray(body.withdrawals)) return { error: "a withdrawal file without a list of withdrawals" };
+    return { withdrawals: body.withdrawals };
   } catch {
     return { error: "not valid JSON" };
   }
 }
 
+// bounds is a claim's versions as one cell: "introduced <= v < fixed", "introduced <= v <= last_affected" or "introduced and later".
+// Every field is the file's own (untrusted) value: each is read as text first, so no value can break the summary.
+function bounds(o) {
+  const text = (v) => (typeof v === "string" ? v : v === undefined || v === null ? "" : JSON.stringify(v));
+  if (o.scope === "default") return "default";
+  const from = `from ${text(o.introduced) || "(none)"}`;
+  if (o.fixed) return `${from} before ${text(o.fixed)}`;
+  if (o.last_affected) return `${from} up to ${text(o.last_affected)}`;
+  return `${from} and later`;
+}
+
 const isRelay = (name, email) => name === RELAY_NAME || email === RELAY_EMAIL;
 const who = (name, email) => `${md(name, 60)} \\<${md(email, 80)}\\>`;
 
-// fileLines is the part of the section about one file: its heading and warnings, then one table row per item.
+// fileLines is the part of the section about one file: its heading and warnings, then one table row per withdrawal.
 function fileLines(f) {
   const headLines = [`### ${md(f.rel, 120)}`, ""];
   const a = f.commits[0];
@@ -153,16 +170,21 @@ function fileLines(f) {
       headLines.push(`**Changed ${later.length} time(s) after it was added**, by ${[...new Set(later.map((c) => who(c.author, c.authorEmail)))].join(", ")}.`, "");
     }
   }
-  const r = readItems(f.path);
+  const r = readWithdrawals(f.path);
   if (r.error) {
-    headLines.push(`The file is ${r.error}; the aggregator rejects it.`, "");
+    headLines.push(`The file is ${r.error}; the aggregator rejects it: the maintainer's directory holds withdrawals only.`, "");
     return { headLines, rows: [] };
   }
-  headLines.push(`${r.items.length} item(s):`, "", "| CVE | Product | Line | Verdict | Quote check | Cited page |", "|---|---|---|---|---|---|");
-  const rows = r.items.map((it) => {
-    const o = it && typeof it === "object" ? it : {};
-    const p = o.product && typeof o.product === "object" ? o.product : {};
-    return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.line, 64)} | ${md(o.verdict, 16)} | ${md(o.quote_check, 12)} | ${md(o.url, 100)} |`;
+  headLines.push(`${r.withdrawals.length} withdrawal(s):`, "", "| CVE | Product | Scheme | Status | Scope | Bounds | Reason | Withdrawn on |", "|---|---|---|---|---|---|---|---|");
+  const rows = r.withdrawals.map((w) => {
+    try {
+      const e = w && typeof w === "object" ? w : {};
+      const o = e.claim && typeof e.claim === "object" ? e.claim : {};
+      const p = o.product && typeof o.product === "object" ? o.product : {};
+      return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.scheme, 32)} | ${md(o.status, 16)} | ${md(o.scope, 16)} | ${md(bounds(o), 100)} | ${md(e.reason, 300)} | ${md(e.withdrawn_at, 12)} |`;
+    } catch {
+      return "| (unreadable withdrawal) | | | | | | | |";
+    }
   });
   return { headLines, rows };
 }
@@ -185,7 +207,8 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
   const intro = [
     "## The maintainer's own files",
     "",
-    "Items in these files enter the feed on the maintainer's word alone, without the agreement of other boxes. " +
+    "A withdrawal in these files takes a published fact out of the feed and holds back boxes that send it again, on the " +
+      "maintainer's word alone. The directory holds withdrawal files only: anything else is rejected. " +
       "Check that you wrote every file below: the author and date shown are what the commit claims, and anyone who " +
       "can write to the submissions branch can claim any name. Files are listed newest first by the branch history.",
     "",
@@ -196,7 +219,7 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
   const body = [];
   let used = 0;
   let filesCut = 0;
-  let itemsCut = 0;
+  let withdrawalsCut = 0;
   const fits = (s) => used + bytes(s) + 1 <= budget;
   const add = (s) => {
     body.push(s);
@@ -213,17 +236,17 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
     let shown = 0;
     while (shown < rows.length && fits(rows[shown])) add(rows[shown++]);
     if (shown < rows.length) {
-      itemsCut = rows.length - shown;
+      withdrawalsCut = rows.length - shown;
       filesCut = files.length - i - 1;
-      body.push("", `**${itemsCut} more item(s) of this file are not listed here.**`);
+      body.push("", `**${withdrawalsCut} more withdrawal(s) of this file are not listed here.**`);
       break;
     }
     if (rows.length > 0) add("");
   }
   let notice = "";
-  if (filesCut > 0 || itemsCut > 0) {
+  if (filesCut > 0 || withdrawalsCut > 0) {
     const parts = [];
-    if (itemsCut > 0) parts.push(`${itemsCut} item(s) of the last file listed`);
+    if (withdrawalsCut > 0) parts.push(`${withdrawalsCut} withdrawal(s) of the last file listed`);
     if (filesCut > 0) parts.push(`${filesCut} older file(s)`);
     notice = `**This list is cut: ${parts.join(" and ")} are not shown. Read maintainer/ on the submissions branch before merging.**\n\n`;
   }

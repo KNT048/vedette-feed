@@ -4,18 +4,19 @@ Vedette boxes research which product versions a CVE affects: they read the publi
 that states the versions and check that the quote is really on the page. This repository shares those results
 between boxes, so that a box can use another box's checked reading of a product instead of researching it again.
 
-Everything shared is a fact about a product, never about the box or the network that produced it. The feed
-carries only what a box's own research settled: a CVE a box could not settle is not sent.
+Everything shared is a claim about a product: what a public page states about a CVE, never anything about the box
+or the network that produced it. The feed carries only what a box's own research read on a page: a CVE a box
+could not settle is not sent.
 
 ## How it works
 
 1. A box sends at most one submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of research
-   items, each a checked statement about one CVE and one product.
-2. The relay validates every item with the same rules as the box, keeps only the known fields and writes the
+   claims, each what one public page states about one CVE and one product, with a verbatim quote.
+2. The relay validates every claim with the same rules as the box, keeps only the known fields and writes the
    accepted ones as one JSON file to the `submissions` branch of this repository.
 3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on a schedule (every six hours) and on
    demand, and reads everything on `submissions` each time. It re-fetches
-   every cited page, checks the quote again, groups items that agree and pushes the proposed `feed/research.json`
+   every cited page, checks the quote again, groups claims that agree and pushes the proposed `feed/research.json`
    with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. A push to
    `submissions` does not start it (that branch holds no workflows). GitHub turns the schedule off after 60 days
    without activity in the repository; turn it on again in the Actions tab.
@@ -27,33 +28,33 @@ carries only what a box's own research settled: a CVE a box could not settle is 
 
 ## The data contract
 
-A submission is `POST /v1/submit` with `Content-Type: application/json`, at most 256 KiB:
+A claim is what a public page states about a CVE for one product: that a range of versions is affected or not
+affected, or that every version the page lists no range for is (the default). It carries the page's address and a
+verbatim quote of the sentence that states it. Two boxes that read the same page state the same claim.
+
+A submission is `POST /v1/submit` with `Content-Type: application/json`, at most 256 KiB and 500 claims:
 
 ```json
 {
-  "schema": "vedette.research.v1",
+  "schema": "vedette.research.v2",
   "contributor": "c-abcdefghijklmnopqrstuv",
   "box_version": "0.1.12",
-  "items": [
+  "claims": [
     {
       "cve": "CVE-2014-6278",
       "product": { "cpe": "cpe:2.3:a:gnu:bash", "purl": "pkg:generic/bash" },
-      "line": "5.3",
-      "verdict": "not_affected",
-      "scope": { "fixed_in": "4.3.30", "introduced": "", "last_affected": "", "note": "later train than every stated fix" },
-      "basis": "inferred",
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "0",
+      "fixed": "4.3p30",
+      "last_affected": "",
       "url": "https://bugzilla.redhat.com/show_bug.cgi?id=1147414",
       "quote": "This parser bug was corrected upstream in bash 4.3p30.",
       "quote_check": "tool",
       "model": "gpt-4o",
       "researched_at": "2026-11-28",
-      "ranges": [{ "introduced": "0", "fixed": "4.3.30" }],
-      "applies_to": "line",
-      "reason": "released_after_fix",
-      "record_modified": "2026-11-20T10:15:00Z",
-      "page_fetched": "2026-11-28",
-      "line_rule": 1,
-      "scheme": "dotted/1"
+      "record_modified": "2026-11-20T10:15:00Z"
     }
   ]
 }
@@ -63,33 +64,41 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
   lets the aggregator count how many distinct boxes agree.
 - `product` is a standard identifier (a CPE 2.3 vendor:product or a package URL without version), never the name
   a box gives a device.
-- `ranges` and `applies_to` make an item reusable for any version: a receiving box applies it only when its own
-  version is inside the stated ranges, or on the same release line.
-- `scheme` names how the version bounds are written, `<name>/<rule>` (`^[a-z][a-z0-9._-]{0,23}/[0-9]{1,4}$`):
-  `dotted/1` for plain dotted versions, or the name of the product's own version scheme. A receiving box skips an
-  item whose scheme it does not read. The relay checks only the form of a scheme and of each bound; the
-  aggregator checks, item by item, that the scheme is one the feed knows and that each bound is in that scheme's
-  canonical form ([testdata/version-vectors.json](testdata/version-vectors.json)), so a new scheme needs no
-  change to the relay.
-- `quote_check` is `tool`, `digest` or `live`: how the box checked the quote. The feed also knows `person` (the
-  maintainer read the quote on the page by eye), but a box never sends it and the relay refuses it.
-- `url` must be an https address of a public DNS name; `quote` is at most 300 characters with no control or
-  direction-changing characters. Every rule (caps, patterns, dates) is the one in Vedette's reference
-  implementation, package `core/communityfeed`. The shared vectors in
-  [testdata/item-vectors.json](testdata/item-vectors.json) pin the relay and that implementation together.
-- An item with any field outside this list, at any level, is rejected; so is a submission with another top-level
-  field, except `questions`: older boxes also sent the CVEs they could not settle there, and the relay ignores that
-  field (it is never read or written), so their items are still accepted.
+- `status` is `affected` or `unaffected`. A page that says nothing is no claim: "unknown" is never sent.
+- `scope` is `range` or `default`. A `range` runs from `introduced` (`0`: every release before the end) up to
+  `fixed` (excluded) or `last_affected` (included), at most one of the two; with no end it is open ("introduced and
+  later"). A `default` is every version of the product the page lists no range for (the CVE JSON 5
+  `defaultStatus`) and has no bounds. An empty range, an end of `0` and an unaffected range from `0` with no end
+  (that is a default) are refused.
+- `scheme` names how the bounds are written, `<name>/<rule>` (`^[a-z][a-z0-9._-]{0,23}/[0-9]{1,4}$`): `dotted/1`
+  for plain dotted versions, or the name of the product's own version scheme. Bounds are written in the
+  scheme's canonical form, so two boxes that read the same page write the same bounds and a receiving box
+  compares them with its own version. The relay checks only the form of a scheme and of each bound; the
+  aggregator checks, claim by claim, that the scheme is one the feed knows, that each bound is in its canonical
+  form ([testdata/version-vectors.json](testdata/version-vectors.json)) and that the quote names every bound, so
+  a new scheme needs no change to the relay.
+- `quote` is the verbatim text of the page that states the claim, 12 to 300 characters with no control or
+  direction-changing characters. `quote_check` is `tool`, `digest` or `live`: how the box checked the quote.
+- `model` is the model family (for example `claude-sonnet`, `gpt-4o` or `other`), never the model id;
+  `researched_at` is a UTC day; `record_modified` is when the public CVE record last changed; `box_version` is the
+  box's software version.
+- `url` must be an https address of a public DNS name. Every rule (caps, patterns, dates) is the one in Vedette's
+  reference implementation, package `core/communityfeed`. The shared vectors in
+  [testdata/claim-vectors.json](testdata/claim-vectors.json) pin the relay and that implementation together.
+- A claim with any field outside this list, at any level, is rejected; so is a submission with another top-level
+  field.
+
 Answers: `202 {"accepted": n, "rejected": [{"index": i, "reason": "..."}]}`, where the indexes are positions in
-`items`; `400` when the submission as a whole is malformed; `413` over 256 KiB; `429` over the daily limit; `503`
-when the relay cannot store it (the box tries again the next day). A submission is written when at least one item
-is accepted.
+`claims`; `400` when the submission as a whole is malformed (including any schema but `vedette.research.v2`);
+`413` over 256 KiB; `429` over the daily limit; `503` when the relay cannot store it (the box tries again the next
+day). A submission is written when at least one claim is accepted.
 
 ### Never collected
 
-The installed version, device names, addresses, MAC addresses or host names, user or organisation names, keys,
-tokens, prompts, page text and quotes the box did not find have no field in the schema, so they cannot be sent,
-and neither are the CVEs a box could not settle. The relay sees the client's IP address, as every web server does, but does not store it:
+The installed version, the release line a box runs, the box's verdict on its own software, device names,
+addresses, MAC addresses or host names, user or organisation names, keys, tokens, prompts, page text and quotes the
+box did not find have no field in the schema, so they cannot be sent, and neither are the CVEs a box could not
+settle. The relay sees the client's IP address, as every web server does, but does not store it:
 the daily rate limit is counted under `HMAC-SHA256(secret salt, address | day)`, a key that expires after two
 days. The relay writes no logs, and the committed files carry only the validated fields, a fixed bot identity
 and the day.
@@ -101,30 +110,30 @@ submission strictly (exact field names, the box's own validation), fetches each 
 (HTTPS, public addresses only, every redirect checked, size and time caps, a few pages per registrable domain per run)
 and checks the quote with the same code a box uses.
 
-- **"Affected" with a checked quote** enters the feed for the versions its ranges or line state.
-- **Anything that would make a version not affected** (a "not affected" item, and an "affected" or "fixed" item whose
-  ranges end or that speaks for a whole line) needs one of:
-  - two or more distinct contributors of the same month that agree, counted only on pages a receiving box can check
+- **An affected range** enters the feed with one checked quote that names its bounds.
+- **An unaffected range** needs one of:
+  - two or more distinct contributors of the same month that agree, counted only on pages a receiving box can read
     again and nobody can write to: the CVE record itself, or a page of the project the record references;
-  - a checked quote that names the CVE on the vendor's own site (the registrable domain of the vendor or of the
-    record's CNA; code hosts and package registries match by project path).
+  - a checked quote on the vendor's own site (the registrable domain of the vendor or of the record's CNA, as the
+    CNA list gives it; code hosts and package registries match by project path).
+- **A default** is accepted from the vendor's own site only.
   Pages anyone can write (issue trackers, bug and ticket systems, mailing list archives, forums, blogs, free hosting
   subdomains) never count.
-- The same line with opposite verdicts is held back and listed. A reviewed item is never removed or replaced by a run, except by the maintainer's withdrawal.
-- The maintainer's own research is a file under `maintainer/` on the `submissions` branch; the relay never writes
-  there. Its items are accepted on the maintainer's word, and are the only ones that may say the maintainer read
-  the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, newest first by
-  the branch history, with the commit that added it and its author, and flags a file written under the relay's
-  identity or changed after it was added. Author and date are what the commit claims: check that you wrote each
-  file before merging. The summary is capped at 60,000 bytes and says so wherever it is cut.
-- The maintainer withdraws a published item with a file under `maintainer/` of schema
-  `vedette.research.withdrawal.v1`: the item as published, a reason and `withdrawn_at` (a date, at most the run's UTC
-  day plus one). The item leaves the feed, boxes close a finding it alone opened, and the same fact sent again by
-  boxes is held. The withdrawal is in force while its file exists; the maintainer publishes the fact again with an
-  item researched after the withdrawal date, or by deleting the file. A withdrawal under `submissions/` is refused.
-- A person reviews every change before it is released. The summary lists items that would make a version not affected
+- Claims that contradict each other (the same versions both affected and unaffected) are held back and listed. A
+  reviewed claim is never removed or replaced by a run, except by the maintainer's withdrawal.
+- `maintainer/` on the `submissions` branch is the feed maintainer's own directory; the relay never writes there. It
+  holds withdrawal files only, of schema `vedette.research.withdrawal.v2`: a list of withdrawals, each the fact as
+  published (`claim`), a `reason` and `withdrawn_at` (a date, at most the run's UTC day plus one). The fact leaves the
+  feed, boxes close a finding it alone opened, and the same fact sent again by boxes is held. The withdrawal is in
+  force while its file exists; the maintainer publishes the fact again by deleting the file. A file of claims or of
+  another schema in `maintainer/` is rejected, and so is a withdrawal under `submissions/`. The review summary lists
+  every such file first, newest first by the branch history, with the commit that added it and its author, and flags
+  a file written under the relay's identity or changed after it was added. Author and date are what the commit
+  claims: check that you wrote each file before merging. The summary is capped at 60,000 bytes and says so wherever
+  it is cut.
+- A person reviews every change before it is released. The summary lists claims that state a version unaffected
   first, with their contributor count, the days they were sent and whether the copies are identical.
-- Only a signed feed is used, and receiving boxes never close a finding on shared data: a shared "not affected"
+- Only a signed feed is used, and receiving boxes never close a finding on shared data: a shared "unaffected"
   waits for a person to confirm.
 
 ## Layout
@@ -132,10 +141,10 @@ and checks the quote with the same code a box uses.
 | Path | What |
 |---|---|
 | `relay/` | The Cloudflare Worker (plain JavaScript modules, no dependencies) and its tests (`node --test`) |
-| `testdata/item-vectors.json` | Shared validation vectors: each item with the verdict both implementations must give |
+| `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| `feed/research.json` | The current feed (schema `vedette.research.feed.v1`) |
+| `feed/research.json` | The current feed (schema `vedette.research.feed.v2`) |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
@@ -143,8 +152,7 @@ and checks the quote with the same code a box uses.
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
-files under `maintainer/YYYY/MM/DD/`. Files the relay wrote before it stopped storing questions may still carry a
-`questions` list; the aggregator ignores it and reads their items as usual.
+files under `maintainer/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2`.
 
 ## Running the relay
 
@@ -156,11 +164,10 @@ files under `maintainer/YYYY/MM/DD/`. Files the relay wrote before it stopped st
   write.
 - 100,000 requests a day and 10 ms of CPU per request: handling a full 256 KiB submission (read, validate,
   encode, rate-limit key) takes about 5 ms in the Workers runtime (`wrangler dev`, median of 25; at most 7 ms).
-  Bodies built to cost the most take no more than an ordinary full one: 500 items, quotes full of
+  Bodies built to cost the most take no more than an ordinary full one: 500 claims, quotes full of
   non-ASCII characters, or cited pages whose 2,000-byte addresses are hundreds of escaped query keys (a query is
   read in a few passes, whatever its shape). On a slower machine, where an ordinary full body takes 7 to 9 ms,
-  each of these takes 6 to 9 ms (`wrangler dev`, median of 15). A body is parsed once, plainly; one with a
-  `line_rule` written with a fraction or an exponent (which no box writes) is refused before it is parsed.
+  each of these takes 6 to 9 ms (`wrangler dev`, median of 15). A body is parsed once, plainly.
 - KV is eventually consistent, so a client sending several submissions within the same minute may get slightly
   more than the daily limit through. Boxes send once a day, so this only matters for abuse, which the
   aggregator's agreement rules absorb.
@@ -217,8 +224,8 @@ node --test scripts/maintainer-summary.test.mjs   # from the repository root
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared
 vectors, extra fields at every level, the body cap, the daily limit per address and per IPv6 /64, that no address
-reaches a file or a KV key, cited-page rules, quotes, ranges, schemes, that the questions older boxes send are
-never written, normalisation and GitHub failures.
+reaches a file or a KV key, cited-page rules, quotes, ranges and defaults, schemes, that a v1 submission is refused, that nothing else is
+written, normalisation and GitHub failures.
 
 ## Licence
 

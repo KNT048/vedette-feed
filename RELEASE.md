@@ -10,7 +10,7 @@ What a box checks, in this order:
 2. It reads `version` from the file and rebuilds the statement:
 
    ```text
-   vedette research feed v1
+   vedette research feed v2
    version <version>
    <SHA-256 of the exact bytes of research.json, lower-case hex> research.json
    ```
@@ -27,9 +27,9 @@ You need minisign 0.12, Node.js 20 or newer, the GitHub CLI and the minisign sec
 releases (key id `7B78764E550D48D0`, the key in use, never the offline backup key).
 
 1. **Open, review and merge** the proposed feed: `gh pr create --base main --head feed-update --title "Update the
-   research feed" --body-file <(git show origin/feed-update:SUMMARY.md)` (or update the open one). Read the summary: new and changed items, conflicts held
+   research feed" --body-file <(git show origin/feed-update:SUMMARY.md)` (or update the open one). Read the summary: new and changed claims, conflicts held
    back. Open a sample of cited pages, and every page on a domain you do not recognise, and check that the quote is
-   there and says what the item says.
+   there and says what the claim says.
 
 2. **Take the merged file** and its version:
 
