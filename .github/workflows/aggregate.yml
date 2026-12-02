@@ -26,7 +26,7 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
   # that commit's go.mod. It must be a commit whose aggregator reads the maintainer's withdrawals and ignores the
   # questions older submission files still carry (older ones expect flags this workflow no longer passes).
-  VEDETTE_FEED_COMMIT: "a6d8c6a760e57110f8c1b3142484763d2b31f00d"
+  VEDETTE_FEED_COMMIT: "d79e76a4cbd84a8ae94c7a0e28419fecdecc62a8"
   GO_VERSION: "1.26.11"
 
 jobs:
