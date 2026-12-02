@@ -419,7 +419,7 @@ test("claims without a valid scheme are rejected", async () => {
   assert.deepEqual(written(calls[0]).file.claims.map((x) => x.scheme), ["dotted/1", "esxi/1"]);
 });
 
-test("a claim whose quote a person checked is refused: a box never sends one", async () => {
+test("a claim with an unknown quote check is refused", async () => {
   const r = await send(submission([claim({ quote_check: "person" }), claim({ cve: "CVE-2014-7169" })]));
   assert.equal(r.status, 202);
   assert.deepEqual(r.body.rejected, [{ index: 0, reason: "quote_check" }]);

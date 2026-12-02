@@ -7,9 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { compose, maintainerSummary, md } from "./maintainer-summary.mjs";
 
-const item = (patch = {}) => ({
-  cve: "CVE-2024-3400", product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os" }, scope: "range", introduced: "10.2", status: "affected",
-  quote_check: "person", url: "https://security.paloaltonetworks.com/CVE-2024-3400", ...patch,
+const SCHEMA = "vedette.research.withdrawal.v2";
+// item is one withdrawal of a maintainer file: patch fields reason and withdrawn_at go on the entry, the rest on its claim.
+const item = ({ reason = "the vendor corrected its advisory", withdrawn_at = "2026-12-01", ...patch } = {}) => ({
+  claim: { cve: "CVE-2024-3400", product: { cpe: "cpe:2.3:o:paloaltonetworks:pan-os" }, scheme: "dotted/1", scope: "range", status: "affected",
+    introduced: "10.2", fixed: "10.2.9", last_affected: "", ...patch },
+  reason, withdrawn_at,
 });
 
 function repo() {
@@ -37,24 +40,24 @@ const relay = { name: "vedette-feed-relay", email: "relay@vedette-feed.invalid" 
 test("no maintainer files: no section", () => {
   const dir = repo();
   try {
-    commit(dir, "submissions/2026/12/01/c-x-00000000.json", { claims: [item()] }, relay, "2026-12-01T00:00:00Z");
+    commit(dir, "submissions/2026/12/01/c-x-00000000.json", { schema: SCHEMA, withdrawals: [item()] }, relay, "2026-12-01T00:00:00Z");
     assert.equal(maintainerSummary(dir), "");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("each file is listed newest first with the commit that added it and its claims", () => {
+test("each file is listed newest first with the commit that added it and its withdrawals", () => {
   const dir = repo();
   try {
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims: [item()] }, owner, "2026-12-01T09:00:00Z");
-    commit(dir, "maintainer/2026/12/02/bbbbbbbb.json", { claims: [item({ cve: "CVE-2024-0012" }), item({ status: "unaffected" })] }, owner, "2026-12-02T09:00:00Z");
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [item()] }, owner, "2026-12-01T09:00:00Z");
+    commit(dir, "maintainer/2026/12/02/bbbbbbbb.json", { schema: SCHEMA, withdrawals: [item({ cve: "CVE-2024-0012" }), item({ status: "unaffected" })] }, owner, "2026-12-02T09:00:00Z");
     const out = maintainerSummary(dir);
     assert.match(out, /^## The maintainer's own files/);
     const a = out.indexOf("aaaaaaaa"), b = out.indexOf("bbbbbbbb");
     assert.ok(b > 0 && a > b, "newest first");
     assert.match(out, /by Feed Maintainer \\<maintainer\\@example\.org\\>/);
-    assert.match(out, /2 claim\(s\):/);
+    assert.match(out, /2 withdrawal\(s\):/);
     assert.match(out, /\| CVE-2024-0012 \|/);
     assert.ok(!out.includes("Do not merge"));
   } finally {
@@ -65,9 +68,9 @@ test("each file is listed newest first with the commit that added it and its cla
 test("a file written under the relay's identity or changed later is flagged", () => {
   const dir = repo();
   try {
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims: [item()] }, relay, "2026-12-01T09:00:00Z");
-    commit(dir, "maintainer/2026/12/01/bbbbbbbb.json", { claims: [item()] }, owner, "2026-12-01T10:00:00Z");
-    commit(dir, "maintainer/2026/12/01/bbbbbbbb.json", { claims: [item({ status: "unaffected" })] }, { name: "Someone", email: "x@example.net" }, "2026-12-01T11:00:00Z");
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [item()] }, relay, "2026-12-01T09:00:00Z");
+    commit(dir, "maintainer/2026/12/01/bbbbbbbb.json", { schema: SCHEMA, withdrawals: [item()] }, owner, "2026-12-01T10:00:00Z");
+    commit(dir, "maintainer/2026/12/01/bbbbbbbb.json", { schema: SCHEMA, withdrawals: [item({ status: "unaffected" })] }, { name: "Someone", email: "x@example.net" }, "2026-12-01T11:00:00Z");
     commit(dir, "maintainer/2026/12/01/cccccccc.json", "{not json", owner, "2026-12-01T12:00:00Z");
     const out = maintainerSummary(dir);
     assert.match(out, /Written under the relay's identity/);
@@ -81,8 +84,8 @@ test("a file written under the relay's identity or changed later is flagged", ()
 test("text from a file cannot add Markdown, HTML, links or table cells", () => {
   const dir = repo();
   try {
-    const evil = item({ cve: "CVE-1|<img src=x>", introduced: "[x](https://evil.example)", url: "javascript:alert(1)\n| a |", product: { cpe: "`code` **b**" } });
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims: [evil] }, { name: "<b>x</b>", email: "e@x" }, "2026-12-01T09:00:00Z");
+    const evil = item({ cve: "CVE-1|<img src=x>", introduced: "[x](https://evil.example)", reason: "javascript:alert(1)\n| a |", product: { cpe: "`code` **b**" } });
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [evil] }, { name: "<b>x</b>", email: "e@x" }, "2026-12-01T09:00:00Z");
     const out = maintainerSummary(dir);
     const row = out.split("\n").find((l) => l.startsWith("| CVE-1"));
     assert.ok(row, out);
@@ -99,7 +102,7 @@ test("the section is capped, older files counted", () => {
   const dir = repo();
   try {
     for (let i = 0; i < 30; i++) {
-      commit(dir, `maintainer/2026/12/01/${String(i).padStart(8, "0")}.json`, { claims: Array.from({ length: 10 }, () => item()) }, owner, `2026-12-01T09:${String(i).padStart(2, "0")}:00Z`);
+      commit(dir, `maintainer/2026/12/01/${String(i).padStart(8, "0")}.json`, { schema: SCHEMA, withdrawals: Array.from({ length: 10 }, () => item()) }, owner, `2026-12-01T09:${String(i).padStart(2, "0")}:00Z`);
     }
     const out = maintainerSummary(dir, { maxBytes: 6000 });
     assert.ok(Buffer.byteLength(out) <= 6000, String(Buffer.byteLength(out)));
@@ -115,9 +118,9 @@ test("the section is capped, older files counted", () => {
 test("files are ordered by the branch history, not by the dates commits claim", () => {
   const dir = repo();
   try {
-    commit(dir, "maintainer/2026/12/05/aaaaaaaa.json", { claims: [item()] }, owner, "2026-12-05T09:00:00Z");
+    commit(dir, "maintainer/2026/12/05/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [item()] }, owner, "2026-12-05T09:00:00Z");
     // added later in the history, back-dated by its writer
-    commit(dir, "maintainer/2020/01/01/bbbbbbbb.json", { claims: [item({ cve: "CVE-2024-0012" })] }, { name: "Someone", email: "x@example.net" }, "2020-01-01T00:00:00Z");
+    commit(dir, "maintainer/2020/01/01/bbbbbbbb.json", { schema: SCHEMA, withdrawals: [item({ cve: "CVE-2024-0012" })] }, { name: "Someone", email: "x@example.net" }, "2020-01-01T00:00:00Z");
     const out = maintainerSummary(dir);
     assert.ok(out.indexOf("bbbbbbbb") < out.indexOf("aaaaaaaa"), "the back-dated file is the newest one");
     assert.match(out, /claimed date 2020-01-01/);
@@ -129,12 +132,12 @@ test("files are ordered by the branch history, not by the dates commits claim", 
 test("a huge first file is cut to the budget, counted in UTF-8 bytes", () => {
   const dir = repo();
   try {
-    const claims = Array.from({ length: 800 }, (_, i) => item({ cve: `CVE-2024-${10000 + i}`, introduced: "日本語".repeat(20), url: "https://例え.example/" + "ü".repeat(90) }));
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims }, owner, "2026-12-01T09:00:00Z");
+    const claims = Array.from({ length: 800 }, (_, i) => item({ cve: `CVE-2024-${10000 + i}`, introduced: "日本語".repeat(20), reason: "https://例え.example/" + "ü".repeat(90) }));
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: claims }, owner, "2026-12-01T09:00:00Z");
     const out = maintainerSummary(dir, { maxBytes: 8000 });
     assert.ok(Buffer.byteLength(out) <= 8000, String(Buffer.byteLength(out)));
-    assert.match(out, /more claim\(s\) of this file are not listed here/);
-    assert.match(out, /This list is cut: \d+ claim\(s\) of the last file listed are not shown/);
+    assert.match(out, /more withdrawal\(s\) of this file are not listed here/);
+    assert.match(out, /This list is cut: \d+ withdrawal\(s\) of the last file listed are not shown/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -144,7 +147,7 @@ test("more files than are read: a warning, not a silent drop", () => {
   const dir = repo();
   try {
     mkdirSync(join(dir, "maintainer/2026/12/01"), { recursive: true });
-    for (let i = 0; i < 5; i++) writeFileSync(join(dir, `maintainer/2026/12/01/${i}.json`), JSON.stringify({ claims: [item()] }));
+    for (let i = 0; i < 5; i++) writeFileSync(join(dir, `maintainer/2026/12/01/${i}.json`), JSON.stringify({ schema: SCHEMA, withdrawals: [item()] }));
     execFileSync("git", ["-C", dir, "add", "--", "maintainer"]);
     commitStaged(dir, owner, "2026-12-01T09:00:00Z");
     const out = maintainerSummary(dir, { maxFiles: 3 });
@@ -169,7 +172,7 @@ test("the review summary never exceeds its budget and says where it is cut", () 
 test("the command writes the section and the summary within --max", () => {
   const dir = repo();
   try {
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims: Array.from({ length: 400 }, () => item()) }, owner, "2026-12-01T09:00:00Z");
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: Array.from({ length: 400 }, () => item()) }, owner, "2026-12-01T09:00:00Z");
     const summaryFile = join(dir, "summary.md");
     writeFileSync(summaryFile, "# Summary\n" + "line of the aggregator's summary\n".repeat(5000));
     const script = new URL("./maintainer-summary.mjs", import.meta.url).pathname;
@@ -186,13 +189,13 @@ test("the command writes the section and the summary within --max", () => {
 test("merge commits on the branch put a warning at the top of the section", () => {
   const dir = repo();
   try {
-    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { claims: [item()] }, owner, "2026-12-01T09:00:00Z");
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: SCHEMA, withdrawals: [item()] }, owner, "2026-12-01T09:00:00Z");
     assert.ok(!maintainerSummary(dir).includes("merge commits"), "no merge: no warning");
     const base = execFileSync("git", ["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
     execFileSync("git", ["-C", dir, "switch", "--quiet", "-c", "side"]);
-    commit(dir, "maintainer/2026/12/02/bbbbbbbb.json", { claims: [item({ cve: "CVE-2024-0012" })] }, owner, "2026-12-02T09:00:00Z");
+    commit(dir, "maintainer/2026/12/02/bbbbbbbb.json", { schema: SCHEMA, withdrawals: [item({ cve: "CVE-2024-0012" })] }, owner, "2026-12-02T09:00:00Z");
     execFileSync("git", ["-C", dir, "switch", "--quiet", base]);
-    commit(dir, "submissions/2026/12/02/c-x-00000000.json", { claims: [] }, relay, "2026-12-02T10:00:00Z");
+    commit(dir, "submissions/2026/12/02/c-x-00000000.json", { schema: SCHEMA, withdrawals: [] }, relay, "2026-12-02T10:00:00Z");
     const env = { ...process.env, GIT_AUTHOR_NAME: "<b>x</b>", GIT_AUTHOR_EMAIL: "e@x", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "e@x" };
     execFileSync("git", ["-C", dir, "-c", "commit.gpgsign=false", "merge", "--quiet", "--no-ff", "-m", "Merge [it](https://evil.example) @someone", "side"], { env });
     const out = maintainerSummary(dir);
@@ -203,6 +206,21 @@ test("merge commits on the branch put a warning at the top of the section", () =
     assert.match(line, /: Merge \\\[it\\\]\\\(https:\/\/evil\.example\\\) \\@someone$/);
     assert.ok(!/(?<!\\)[<>[\]()@*_`]/.test(line.slice(2)), line);
     assert.ok(out.indexOf("Do not merge: the submissions branch") < out.indexOf("### "), "before the files");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a maintainer file of claims or of another schema is reported as rejected", () => {
+  const dir = repo();
+  try {
+    commit(dir, "maintainer/2026/12/01/aaaaaaaa.json", { schema: "vedette.research.v2", contributor: "c-aaaaaaaaaaaaaaaaaaaaaa", box_version: "1", claims: [] }, owner, "2026-12-01T09:00:00Z");
+    commit(dir, "maintainer/2026/12/01/bbbbbbbb.json", { schema: "vedette.research.withdrawal.v1", withdrawals: [] }, owner, "2026-12-01T10:00:00Z");
+    commit(dir, "maintainer/2026/12/01/cccccccc.json", { schema: SCHEMA, withdrawals: [item({ reason: "wrong page" })] }, owner, "2026-12-01T11:00:00Z");
+    const out = maintainerSummary(dir);
+    assert.equal(out.match(/the aggregator rejects it/g).length, 2, out);
+    assert.match(out, /not a withdrawal file \(schema vedette\.research\.v2\)/);
+    assert.match(out, /\| CVE-2024-3400 \| cpe:2\.3:o:paloaltonetworks:pan-os \| affected \| range \| from 10\.2 before 10\.2\.9 \| wrong page \| 2026-12-01 \|/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

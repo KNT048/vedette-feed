@@ -78,9 +78,10 @@ A submission is `POST /v1/submit` with `Content-Type: application/json`, at most
   form ([testdata/version-vectors.json](testdata/version-vectors.json)) and that the quote names every bound, so
   a new scheme needs no change to the relay.
 - `quote` is the verbatim text of the page that states the claim, 12 to 300 characters with no control or
-  direction-changing characters. `quote_check` is `tool`, `digest` or `live`: how the box checked the quote. The
-  feed also knows `person` (the maintainer read the quote on the page by eye), but a box never sends it and the
-  relay refuses it.
+  direction-changing characters. `quote_check` is `tool`, `digest` or `live`: how the box checked the quote.
+- `model` is the model family (for example `claude-sonnet`, `gpt-4o` or `other`), never the model id;
+  `researched_at` is a UTC day; `record_modified` is when the public CVE record last changed; `box_version` is the
+  box's software version.
 - `url` must be an https address of a public DNS name. Every rule (caps, patterns, dates) is the one in Vedette's
   reference implementation, package `core/communityfeed`. The shared vectors in
   [testdata/claim-vectors.json](testdata/claim-vectors.json) pin the relay and that implementation together.
@@ -120,17 +121,16 @@ and checks the quote with the same code a box uses.
   subdomains) never count.
 - Claims that contradict each other (the same versions both affected and unaffected) are held back and listed. A
   reviewed claim is never removed or replaced by a run, except by the maintainer's withdrawal.
-- The maintainer's own research is a file under `maintainer/` on the `submissions` branch; the relay never writes
-  there. Its claims are accepted on the maintainer's word, and are the only ones that may say the maintainer read
-  the quote on the page by eye (`quote_check` `person`). The summary lists every such file first, newest first by
-  the branch history, with the commit that added it and its author, and flags a file written under the relay's
-  identity or changed after it was added. Author and date are what the commit claims: check that you wrote each
-  file before merging. The summary is capped at 60,000 bytes and says so wherever it is cut.
-- `maintainer/` also holds withdrawal files, of schema `vedette.research.withdrawal.v2` only: the fact as published,
-  a reason and `withdrawn_at` (a date, at most the run's UTC day plus one). The claim leaves the feed, boxes
-  close a finding it alone opened, and the same fact sent again by boxes is held. The withdrawal is in force while
-  its file exists; the maintainer publishes the fact again with a claim researched after the withdrawal date, or by
-  deleting the file. A withdrawal under `submissions/` is refused.
+- `maintainer/` on the `submissions` branch is the feed maintainer's own directory; the relay never writes there. It
+  holds withdrawal files only, of schema `vedette.research.withdrawal.v2`: a list of withdrawals, each the fact as
+  published (`claim`), a `reason` and `withdrawn_at` (a date, at most the run's UTC day plus one). The fact leaves the
+  feed, boxes close a finding it alone opened, and the same fact sent again by boxes is held. The withdrawal is in
+  force while its file exists; the maintainer publishes the fact again by deleting the file. A file of claims or of
+  another schema in `maintainer/` is rejected, and so is a withdrawal under `submissions/`. The review summary lists
+  every such file first, newest first by the branch history, with the commit that added it and its author, and flags
+  a file written under the relay's identity or changed after it was added. Author and date are what the commit
+  claims: check that you wrote each file before merging. The summary is capped at 60,000 bytes and says so wherever
+  it is cut.
 - A person reviews every change before it is released. The summary lists claims that state a version unaffected
   first, with their contributor count, the days they were sent and whether the copies are identical.
 - Only a signed feed is used, and receiving boxes never close a finding on shared data: a shared "unaffected"

@@ -37,8 +37,8 @@ const secretQueryRE = /token|key|sig|auth|session|sid|pass|secret|code|access|cr
 
 const STATUSES = new Set(["affected", "unaffected"]);
 const SCOPES = new Set(["range", "default"]);
-// A box sends only these checks. "person" (a maintainer read the quote by eye) is valid in the feed, but the relay
-// refuses it as an unknown check, and the aggregator accepts it only from the maintainer's own files.
+// The checks a quote may carry: in text the research's tools returned, in the box's digest of the CVE record, or on the
+// box's own fetch of the page.
 const QUOTE_CHECKS = new Set(["tool", "digest", "live"]);
 const LOCAL_SUFFIXES = [".local", ".lan", ".internal", ".intranet", ".home", ".corp", ".localdomain", ".localhost", ".home.arpa", ".private"];
 
@@ -146,8 +146,7 @@ export function normalise(c) {
 
 // ---- validation (Go Claim.Validate, same order and messages) ----
 
-// validateClaim returns null for a valid claim, else the reason Go gives (without its package prefix). A claim
-// whose quote a person checked is refused here as an unknown quote_check: a box never sends one. The scheme's
+// validateClaim returns null for a valid claim, else the reason Go gives (without its package prefix). The scheme's
 // shape is checked, not whether it is known, and a bound's format, not whether it is canonical or named by
 // the quote: those come last in Go and stay the aggregator's.
 export function validateClaim(c) {
