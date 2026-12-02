@@ -1,7 +1,7 @@
 name: Aggregate submissions
 
 # Every accepted submission the relay writes is a commit on the submissions branch (submissions/), and the maintainer's
-# own research and withdrawals are files under maintainer/ on the same branch. This workflow turns them into a proposed
+# withdrawals are files under maintainer/ on the same branch. This workflow turns them into a proposed
 # feed/research.json on the feed-update branch; a maintainer reviews and merges it, then signs and releases the feed on
 # their own machine (RELEASE.md). No signing key is ever available here.
 #
@@ -24,9 +24,9 @@ concurrency:
 
 env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
-  # that commit's go.mod. It must be a commit whose aggregator reads the maintainer's withdrawals and ignores the
-  # questions older submission files still carry (older ones expect flags this workflow no longer passes).
-  VEDETTE_FEED_COMMIT: "d79e76a4cbd84a8ae94c7a0e28419fecdecc62a8"
+  # that commit's go.mod. It must be a commit whose aggregator reads format v2 (vedette.research.v2 claims, withdrawal v2
+  # files and a vedette.research.feed.v2 feed); older ones read only the earlier format.
+  VEDETTE_FEED_COMMIT: "85ed92673a12296e0d0f7e0e3c937f736764d5a8"
   GO_VERSION: "1.26.11"
 
 jobs:
