@@ -1,9 +1,9 @@
 // Vedette research feed relay: a Cloudflare Worker with one endpoint, POST /v1/submit.
 //
-// A box sends the results of its own CVE research (facts about products, schema vedette.research.v1): the items
-// it settled. The relay validates every item as the box's reference code does, re-serialises only the validated
-// fields and writes them as one JSON file to the feed repository's submissions branch through the GitHub contents
-// API. The "questions" an older box may still send are ignored (checkSubmission): never read, never written.
+// A box sends the results of its own CVE research (claims of what public pages state about products, schema
+// vedette.research.v2). The relay validates every claim as the box's reference code does, re-serialises only the
+// validated fields and writes them as one JSON file to the feed repository's submissions branch through the GitHub
+// contents API.
 //
 // Privacy: the client address is used only to derive a rate-limit key, HMAC-SHA256(RATE_SALT, address|day),
 // that expires after two days; the address itself is never stored, written or logged. Nothing is logged.
@@ -65,7 +65,7 @@ async function handle(request, env) {
     schema: body.schema,
     contributor: result.contributor,
     box_version: result.boxVersion,
-    items: result.accepted,
+    claims: result.accepted,
   };
   // Compact, one line: only the aggregator reads these files (people review its summary), and indenting a full
   // submission would cost about a millisecond more of the CPU budget and a third more bytes to hash and encode.
@@ -156,7 +156,7 @@ async function readBody(request) {
   }
 }
 
-// writeFile creates the file on the submissions branch. The same contributor sending the same items on the
+// writeFile creates the file on the submissions branch. The same contributor sending the same claims on the
 // same day gives the same path: a file that already exists counts as written.
 async function writeFile(config, path, bytes, day) {
   const endpoint = `${GITHUB_API}/repos/${config.repo}/contents/${path}`;

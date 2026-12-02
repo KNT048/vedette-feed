@@ -1,8 +1,8 @@
 // Builds the review summary (SUMMARY.md) of the aggregate workflow: first a section listing the feed maintainer's own
-// submission files (maintainer/ on the submissions branch), each with the commit that added it and the items it holds,
+// submission files (maintainer/ on the submissions branch), each with the commit that added it and the claims it holds,
 // then the aggregator's own summary, the whole within a byte budget.
 //
-// The aggregator accepts an item from these files on the maintainer's word alone, without the agreement of other
+// The aggregator accepts a claim from these files on the maintainer's word alone, without the agreement of other
 // boxes, so the reviewer must see who wrote each file. The commit author, committer and dates are what the writer of
 // the commit claimed: anyone who can write to the submissions branch can claim any name or date. Files are therefore
 // ordered by the branch history itself (newest first), never by a date. A file the reviewer did not write themselves,
@@ -118,21 +118,30 @@ function mergeWarning(repo) {
   return lines.join("\n") + "\n\n";
 }
 
-function readItems(path) {
+function readClaims(path) {
   try {
     if (statSync(path).size > MAX_FILE) return { error: "larger than the aggregator reads" };
     const body = JSON.parse(readFileSync(path, "utf8"));
-    if (!body || !Array.isArray(body.items)) return { error: "no list of items" };
-    return { items: body.items };
+    if (!body || !Array.isArray(body.claims)) return { error: "no list of claims" };
+    return { claims: body.claims };
   } catch {
     return { error: "not valid JSON" };
   }
 }
 
+// bounds is a claim's versions as one cell: "introduced <= v < fixed", "introduced <= v <= last_affected" or "introduced and later".
+function bounds(o) {
+  if (o.scope === "default") return "default";
+  const from = `from ${o.introduced}`;
+  if (o.fixed) return `${from} before ${o.fixed}`;
+  if (o.last_affected) return `${from} up to ${o.last_affected}`;
+  return `${from} and later`;
+}
+
 const isRelay = (name, email) => name === RELAY_NAME || email === RELAY_EMAIL;
 const who = (name, email) => `${md(name, 60)} \\<${md(email, 80)}\\>`;
 
-// fileLines is the part of the section about one file: its heading and warnings, then one table row per item.
+// fileLines is the part of the section about one file: its heading and warnings, then one table row per claim.
 function fileLines(f) {
   const headLines = [`### ${md(f.rel, 120)}`, ""];
   const a = f.commits[0];
@@ -153,16 +162,16 @@ function fileLines(f) {
       headLines.push(`**Changed ${later.length} time(s) after it was added**, by ${[...new Set(later.map((c) => who(c.author, c.authorEmail)))].join(", ")}.`, "");
     }
   }
-  const r = readItems(f.path);
+  const r = readClaims(f.path);
   if (r.error) {
     headLines.push(`The file is ${r.error}; the aggregator rejects it.`, "");
     return { headLines, rows: [] };
   }
-  headLines.push(`${r.items.length} item(s):`, "", "| CVE | Product | Line | Verdict | Quote check | Cited page |", "|---|---|---|---|---|---|");
-  const rows = r.items.map((it) => {
+  headLines.push(`${r.claims.length} claim(s):`, "", "| CVE | Product | Status | Scope | Bounds | Quote check | Cited page |", "|---|---|---|---|---|---|---|");
+  const rows = r.claims.map((it) => {
     const o = it && typeof it === "object" ? it : {};
     const p = o.product && typeof o.product === "object" ? o.product : {};
-    return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.line, 64)} | ${md(o.verdict, 16)} | ${md(o.quote_check, 12)} | ${md(o.url, 100)} |`;
+    return `| ${md(o.cve, 24)} | ${md(p.cpe || p.purl, 100)} | ${md(o.status, 16)} | ${md(o.scope, 16)} | ${md(bounds(o), 100)} | ${md(o.quote_check, 12)} | ${md(o.url, 100)} |`;
   });
   return { headLines, rows };
 }
@@ -185,7 +194,7 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
   const intro = [
     "## The maintainer's own files",
     "",
-    "Items in these files enter the feed on the maintainer's word alone, without the agreement of other boxes. " +
+    "Claims in these files enter the feed on the maintainer's word alone, without the agreement of other boxes. " +
       "Check that you wrote every file below: the author and date shown are what the commit claims, and anyone who " +
       "can write to the submissions branch can claim any name. Files are listed newest first by the branch history.",
     "",
@@ -196,7 +205,7 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
   const body = [];
   let used = 0;
   let filesCut = 0;
-  let itemsCut = 0;
+  let claimsCut = 0;
   const fits = (s) => used + bytes(s) + 1 <= budget;
   const add = (s) => {
     body.push(s);
@@ -213,17 +222,17 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
     let shown = 0;
     while (shown < rows.length && fits(rows[shown])) add(rows[shown++]);
     if (shown < rows.length) {
-      itemsCut = rows.length - shown;
+      claimsCut = rows.length - shown;
       filesCut = files.length - i - 1;
-      body.push("", `**${itemsCut} more item(s) of this file are not listed here.**`);
+      body.push("", `**${claimsCut} more claim(s) of this file are not listed here.**`);
       break;
     }
     if (rows.length > 0) add("");
   }
   let notice = "";
-  if (filesCut > 0 || itemsCut > 0) {
+  if (filesCut > 0 || claimsCut > 0) {
     const parts = [];
-    if (itemsCut > 0) parts.push(`${itemsCut} item(s) of the last file listed`);
+    if (claimsCut > 0) parts.push(`${claimsCut} claim(s) of the last file listed`);
     if (filesCut > 0) parts.push(`${filesCut} older file(s)`);
     notice = `**This list is cut: ${parts.join(" and ")} are not shown. Read maintainer/ on the submissions branch before merging.**\n\n`;
   }

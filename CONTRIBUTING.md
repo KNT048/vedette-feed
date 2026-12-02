@@ -3,7 +3,7 @@
 The feed carries only research Vedette boxes settled and send through the relay, and the maintainer's own files. It takes no
 data by pull request.
 
-- **A wrong item in the released feed:** open an issue naming the item (its CVE, product and cited page) and why it is wrong. The
+- **A wrong claim in the released feed:** open an issue naming the claim (its CVE, product and cited page) and why it is wrong. The
   maintainer checks it and, when it is wrong, withdraws it (README, "Defences against bad data").
 - **Bugs in the relay, the scripts or the workflows:** open an issue or a pull request with a test (`cd relay && node --test`).
   The aggregator itself is `cmd/vedette-feed` in the [Vedette repository](https://github.com/KNT048/vedette).
