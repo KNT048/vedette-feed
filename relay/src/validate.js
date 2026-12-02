@@ -1,23 +1,21 @@
 // Validation of a research submission (schema vedette.research.v1).
 //
 // This file mirrors the Go reference implementation that Vedette boxes run before they send anything
-// (package communityfeed: Item.Validate, Question.Validate, PublicURL and the submission checks): the shape,
-// the caps and the format of every field. The shared vectors in testdata/item-vectors.json and
-// testdata/question-vectors.json pin both sides together.
+// (package communityfeed: Item.Validate, PublicURL and the submission checks): the shape, the caps and the
+// format of every field. The shared vectors in testdata/item-vectors.json pin both sides together.
 //
 // Deliberately, the relay checks a version scheme's shape (name/rule) and a bound's format only. Whether the
 // scheme is one the feed knows and each bound is in that scheme's canonical form is checked per item by the
 // aggregator (communityfeed.CanonicalVersion; aggregator_expect in the vectors), so a new scheme needs no new
 // relay; an item the aggregator does not read is only stored, never published.
 //
-// Decoding follows Go's encoding/json for the fields of an item or a question (a missing field or null is the
+// Decoding follows Go's encoding/json for the fields of an item (a missing field or null is the
 // zero value, a value of the wrong type rejects it), with two deliberate differences, both stricter:
 // keys must match exactly (Go also matches them case-insensitively), and a body that is not valid UTF-8
 // is refused as a whole (Go would replace the bad bytes).
 
 export const SCHEMA = "vedette.research.v1";
 export const MAX_ITEMS = 500;
-export const MAX_QUESTIONS = 500;
 export const MAX_BODY = 256 * 1024;
 export const MAX_RANGES = 8;
 const MAX_URL = 2000;
@@ -44,8 +42,6 @@ const BASES = new Set(["stated", "inferred"]);
 // refuses it as an unknown check, and the aggregator accepts it only from the maintainer's own files.
 const QUOTE_CHECKS = new Set(["tool", "digest", "live"]);
 const REASONS = new Set(["stated_range", "stated_unaffected", "released_after_fix", "vendor_list_omits_later_line", "other"]);
-// The causes a box may give for a question: facts about the product's public evidence, never about the box.
-const CAUSES = new Set(["vendor_silent", "page_unreadable", "ai_unsure", "pending_nvd"]);
 const LOCAL_SUFFIXES = [".local", ".lan", ".internal", ".intranet", ".home", ".corp", ".localdomain", ".localhost", ".home.arpa", ".private"];
 
 // Unicode general category Cf (format characters) as of Unicode 15.0.0, the table Go's unicode package
@@ -64,7 +60,7 @@ const lenientDecoder = new TextDecoder("utf-8");
 // ---- JSON parsing ----
 
 // NOT_AN_INTEGER stands in for a number whose literal is not an integer (1.5, 1.0, 1e2): Go refuses each of
-// those for an int field, and no field of an item or a question takes a fraction.
+// those for an int field, and no field of an item takes a fraction.
 export const NOT_AN_INTEGER = Object.freeze({ notAnInteger: true });
 const integerLiteral = /^-?(?:0|[1-9][0-9]*)$/;
 
@@ -75,7 +71,7 @@ const nonIntegerLineRule = /"line_rule"\s*:\s*-?[0-9]+[.eE]/;
 
 // parseBody parses a submission for the relay: { value } or { error }. One plain JSON.parse, never a reviver
 // (a call per value would let a body of numbers cost several times a parse): a body with a line_rule written
-// with a fraction or an exponent is refused as a whole, where Go would refuse only its item or question.
+// with a fraction or an exponent is refused as a whole, where Go would refuse only its item.
 export function parseBody(text) {
   if (nonIntegerLineRule.test(text)) return { error: "line_rule: not an integer" };
   try {
@@ -86,7 +82,7 @@ export function parseBody(text) {
 }
 
 // parseJSON parses text like JSON.parse, marking non-integer number literals, for reading the shared vectors,
-// where each item or question with such a line_rule must be refused on its own. The marking pass (a reviver call
+// where each item with such a line_rule must be refused on its own. The marking pass (a reviver call
 // per value) runs only when the text holds one. Where the engine does not expose literal sources, an integral
 // number is taken as an integer.
 export function parseJSON(text) {
@@ -135,7 +131,6 @@ function obj(v, name) {
 
 const ITEM_KEYS = ["cve", "product", "line", "verdict", "scope", "basis", "url", "quote", "quote_check", "model",
   "researched_at", "ranges", "applies_to", "reason", "record_modified", "page_fetched", "line_rule", "scheme"];
-const QUESTION_KEYS = ["cve", "product", "line", "line_rule", "cause", "record_modified", "asked_at"];
 const PRODUCT_KEYS = ["cpe", "purl"];
 const SCOPE_KEYS = ["fixed_in", "introduced", "last_affected", "note"];
 const RANGE_KEYS = ["introduced", "fixed", "last_affected"];
@@ -190,25 +185,9 @@ function decodeProduct(v) {
   return { cpe: str(p.cpe, "product.cpe"), purl: str(p.purl, "product.purl") };
 }
 
-// decodeQuestion reads one question of the submission into the question's fields, nothing else. It throws a
-// DecodeError (an unknown field at any level, a value of the wrong type).
-export function decodeQuestion(raw) {
-  const o = obj(raw, "question");
-  checkKeys(o, QUESTION_KEYS, "");
-  return {
-    cve: str(o.cve, "cve"),
-    product: decodeProduct(o.product),
-    line: str(o.line, "line"),
-    line_rule: int(o.line_rule, "line_rule"),
-    cause: str(o.cause, "cause"),
-    record_modified: str(o.record_modified, "record_modified"),
-    asked_at: str(o.asked_at, "asked_at"),
-  };
-}
-
 // ---- normalisation (relay only, before validation) ----
 
-// normalise upper-cases the CVE id of an item or a question, lower-cases the CPE (CPE matching is
+// normalise upper-cases the CVE id of an item, lower-cases the CPE (CPE matching is
 // case-insensitive) and the scheme and type of a package URL (case-insensitive by the purl spec; the rest of a
 // purl may be case-sensitive, so it is left alone and an upper-case name is still rejected).
 export function normalise(it) {
@@ -222,23 +201,16 @@ export function normalise(it) {
   };
 }
 
-// ---- validation (Go Item.Validate and Question.Validate, same order and messages) ----
+// ---- validation (Go Item.Validate, same order and messages) ----
 
-// validateProductLine is the start both Validate methods share: the CVE, the product's ids and the line.
-function validateProductLine(it) {
+// validateItem returns null for a valid item, else the reason Go gives (without its package prefix). An item
+// whose quote a person checked is refused here as an unknown quote_check: a box never sends one.
+export function validateItem(it) {
   if (!cveRE.test(it.cve)) return "cve";
   if (it.product.cpe === "" && it.product.purl === "") return "product: no standard id";
   if (it.product.cpe !== "" && !cpeRE.test(it.product.cpe)) return "product.cpe";
   if (it.product.purl !== "" && !purlRE.test(it.product.purl)) return "product.purl";
   if (it.line !== "" && !lineRE.test(it.line)) return "line";
-  return null;
-}
-
-// validateItem returns null for a valid item, else the reason Go gives (without its package prefix). An item
-// whose quote a person checked is refused here as an unknown quote_check: a box never sends one.
-export function validateItem(it) {
-  const head = validateProductLine(it);
-  if (head !== null) return head;
   if (!VERDICTS.has(it.verdict)) return "verdict";
   for (const v of [it.scope.fixed_in, it.scope.introduced, it.scope.last_affected]) {
     if (v !== "" && !versionRE.test(v)) return "scope version";
@@ -276,17 +248,6 @@ export function validateItem(it) {
   return null;
 }
 
-// validateQuestion returns null for a valid question, else the reason Go's Question.Validate gives.
-export function validateQuestion(q) {
-  const head = validateProductLine(q);
-  if (head !== null) return head;
-  if (q.line_rule < 1 || q.line_rule > 1000) return "line_rule";
-  if (!CAUSES.has(q.cause)) return "cause";
-  if (!isRecordTime(q.record_modified)) return "record_modified";
-  if (!isDay(q.asked_at)) return "asked_at";
-  return null;
-}
-
 // encodeItem is the item as it is written: the validated fields only, in the reference field order, with
 // the reference's omitted empties (product ids, range ends).
 export function encodeItem(it) {
@@ -314,19 +275,6 @@ export function encodeItem(it) {
     page_fetched: it.page_fetched,
     line_rule: it.line_rule,
     scheme: it.scheme,
-  };
-}
-
-// encodeQuestion is the question as it is written, in the reference field order.
-export function encodeQuestion(q) {
-  return {
-    cve: q.cve,
-    product: encodeProduct(q.product),
-    line: q.line,
-    line_rule: q.line_rule,
-    cause: q.cause,
-    record_modified: q.record_modified,
-    asked_at: q.asked_at,
   };
 }
 
@@ -358,25 +306,20 @@ export function checkItem(raw, { normalise = false } = {}) {
   return r.value === undefined ? r : { item: r.value };
 }
 
-// checkQuestion decodes and validates one raw question: { question } or { reason }.
-export function checkQuestion(raw, { normalise = false } = {}) {
-  const r = check(raw, decodeQuestion, validateQuestion, normalise);
-  return r.value === undefined ? r : { question: r.value };
-}
-
 function clipReason(s) {
   return s.length > MAX_REASON ? s.slice(0, MAX_REASON) : s;
 }
 
 // ---- the submission ----
 
+// A body from an older box may also carry "questions" (the CVEs it could not settle). The feed takes only
+// researched items, so that key is allowed, never read and never written: such a box still gets its 202.
 const SUBMISSION_KEYS = ["schema", "contributor", "box_version", "items", "questions"];
 
 // checkSubmission validates a parsed body. It returns { error } for a submission refused as a whole
-// (400), else { contributor, boxVersion, accepted: [item], rejected: [{index, reason}], questionsAccepted:
-// [question], questionsRejected: [{index, reason}] }, the accepted ones in their written form and duplicates
-// (after normalisation) rejected. Items may be empty when there are questions, and questions may be missing;
-// a submission with neither is refused.
+// (400), else { contributor, boxVersion, accepted: [item], rejected: [{index, reason}] }, the accepted items
+// in their written form and duplicates (after normalisation) rejected. An empty list of items is valid and
+// writes nothing (an older box's day with questions only).
 export function checkSubmission(body) {
   if (!isObject(body)) return { error: "body is not a JSON object" };
   for (const k of Object.keys(body)) {
@@ -387,20 +330,8 @@ export function checkSubmission(body) {
   if (typeof body.box_version !== "string" || !boxVersionRE.test(body.box_version)) return { error: "box_version" };
   if (!Array.isArray(body.items)) return { error: "items" };
   if (body.items.length > MAX_ITEMS) return { error: `items: more than ${MAX_ITEMS}` };
-  const questions = body.questions ?? [];
-  if (!Array.isArray(questions)) return { error: "questions" };
-  if (questions.length > MAX_QUESTIONS) return { error: `questions: more than ${MAX_QUESTIONS}` };
-  if (body.items.length === 0 && questions.length === 0) return { error: "no items and no questions" };
   const items = checkAll(body.items, decodeItem, validateItem, encodeItem, "item");
-  const asked = checkAll(questions, decodeQuestion, validateQuestion, encodeQuestion, "question");
-  return {
-    contributor: body.contributor,
-    boxVersion: body.box_version,
-    accepted: items.accepted,
-    rejected: items.rejected,
-    questionsAccepted: asked.accepted,
-    questionsRejected: asked.rejected,
-  };
+  return { contributor: body.contributor, boxVersion: body.box_version, accepted: items.accepted, rejected: items.rejected };
 }
 
 // checkAll checks every raw value of a list: the accepted values in their encoded form, and each rejected one
