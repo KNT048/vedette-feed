@@ -1,7 +1,7 @@
 {
   "schema": "vedette.research.feed.v2",
-  "version": "2026.12.02.1",
-  "published": "2026-12-02T10:58:24Z",
+  "version": "2026.12.08.1",
+  "published": "2026-12-08T18:33:05Z",
   "claims": [
     {
       "cve": "CVE-2020-3992",
@@ -20,6 +20,424 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-02",
       "record_modified": "2026-08-12T03:55:48Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2025-15467",
+      "product": {
+        "cpe": "cpe:2.3:a:openssl:openssl"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "3.0",
+      "fixed": "3.0.19",
+      "last_affected": "",
+      "url": "https://www.openwall.com/lists/oss-security/2026/02/25/6",
+      "quote": "OpenSSL 3.0 users should upgrade to OpenSSL 3.0.19.",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-10T12:34:20Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2025-15467",
+      "product": {
+        "cpe": "cpe:2.3:a:openssl:openssl"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "3.3",
+      "fixed": "3.3.6",
+      "last_affected": "",
+      "url": "https://www.openwall.com/lists/oss-security/2026/02/25/6",
+      "quote": "OpenSSL 3.3 users should upgrade to OpenSSL 3.3.6.",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-10T12:34:20Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2025-15467",
+      "product": {
+        "cpe": "cpe:2.3:a:openssl:openssl"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "3.4",
+      "fixed": "3.4.4",
+      "last_affected": "",
+      "url": "https://www.openwall.com/lists/oss-security/2026/02/25/6",
+      "quote": "OpenSSL 3.4 users should upgrade to OpenSSL 3.4.4.",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-10T12:34:20Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2025-15467",
+      "product": {
+        "cpe": "cpe:2.3:a:openssl:openssl"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "3.5",
+      "fixed": "3.5.5",
+      "last_affected": "",
+      "url": "https://www.openwall.com/lists/oss-security/2026/02/25/6",
+      "quote": "OpenSSL 3.5 users should upgrade to OpenSSL 3.5.5.",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-10T12:34:20Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2025-15467",
+      "product": {
+        "cpe": "cpe:2.3:a:openssl:openssl"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "3.6",
+      "fixed": "3.6.1",
+      "last_affected": "",
+      "url": "https://www.openwall.com/lists/oss-security/2026/02/25/6",
+      "quote": "OpenSSL 3.6 users should upgrade to OpenSSL 3.6.1.",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-10T12:34:20Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.50",
+      "fixed": "2.50.2",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.51",
+      "fixed": "2.51.3",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.52",
+      "fixed": "2.52.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.53",
+      "fixed": "2.53.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.54",
+      "fixed": "2.54.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.55",
+      "fixed": "2.55.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-113408",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.56",
+      "fixed": "2.56.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-113408",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-08",
+      "record_modified": "2026-11-17T16:29:57Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.50",
+      "fixed": "2.50.2",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.51",
+      "fixed": "2.51.3",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.52",
+      "fixed": "2.52.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.53",
+      "fixed": "2.53.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.54",
+      "fixed": "2.54.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.55",
+      "fixed": "2.55.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114466",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.56",
+      "fixed": "2.56.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114466",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-16361",
+      "product": {
+        "cpe": "cpe:2.3:a:mozilla:firefox"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "115",
+      "fixed": "115.38",
+      "last_affected": "",
+      "url": "https://www.mozilla.org/security/advisories/mfsa2026-69/",
+      "quote": "#CVE-2026-16361: Memory safety bugs fixed in Firefox ESR 115.38 and Firefox ESR 140.13",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-07-24T03:55:36Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-22184",
+      "product": {
+        "cpe": "cpe:2.3:a:zlib:zlib"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "0",
+      "fixed": "",
+      "last_affected": "1.3.1.2",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-22184",
+      "quote": "zlib versions up to and including 1.3.1.2 include a global buffer overflow in the untgz utility located under contrib/untgz.",
+      "quote_check": "digest",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-09-01T12:04:44Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-85091",
+      "product": {
+        "cpe": "cpe:2.3:a:zlib:zlib"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "1",
+      "fixed": "1.4",
+      "last_affected": "",
+      "url": "https://www.zlib.net/ChangeLog.txt",
+      "quote": "Changes in 1.4 (4 Nov 2026)",
+      "quote_check": "tool",
+      "model": "claude-haiku",
+      "researched_at": "2026-12-03",
+      "record_modified": "2026-11-13T14:15:55Z",
       "contributors": 1
     }
   ]
