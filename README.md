@@ -26,6 +26,23 @@ could not settle is not sent.
 5. Boxes download `releases/latest/download/research.json` and `research.json.minisig`, verify the signature with
    the release keys built into Vedette, and only then read the feed.
 
+## OpenJDK advisory facts
+
+`feed/openjdk.json` (schema `vedette.openjdk.v1`) carries the facts of the OpenJDK Vulnerability Group's advisories
+(<https://openjdk.org/groups/vulnerability/advisories/>): for each advisory its date and the newest affected release of each
+release train it names, and for each CVE the trains it affects. Vedette reads them for builds of OpenJDK other than Oracle's own
+(Eclipse Temurin, Azul Zulu, Microsoft, Liberica, IBM Semeru, Red Hat), which Oracle's statements do not cover.
+
+- The advisory pages are saved by hand on the maintainer's machine when a feed release is made: nothing fetches openjdk.org on a
+  schedule, and boxes never contact it. The aggregator reads the saved pages (`vedette-feed aggregate --openjdk-dir`) and keeps
+  only facts: CVE IDs, train numbers and release numbers, no text of the advisories.
+- Ambiguous data states nothing: a CVE listed in more than one advisory, a row that marks no train, and a train named only in an
+  advisory's sentence or only in its table are left out. If any saved page does not read, the facts are not updated at all.
+- Every release carries `openjdk.json` and `openjdk.json.minisig`. The release key signs a statement of its own for the file
+  (beginning `vedette openjdk facts v1`, then its version and SHA-256), so it is never taken for the research feed. A box downloads
+  it only while one of its devices runs Java, verifies the signature before reading it, and refuses a version older than the one it
+  applied.
+
 ## The data contract
 
 A claim is what a public page states about a CVE for one product: that a range of versions is affected or not
@@ -145,6 +162,7 @@ and checks the quote with the same code a box uses.
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v2`) |
+| `feed/openjdk.json` | The OpenJDK advisory facts (schema `vedette.openjdk.v1`), signed with a statement of their own |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
