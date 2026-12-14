@@ -30,8 +30,10 @@ could not settle is not sent.
 
 `feed/openjdk.json` (schema `vedette.openjdk.v1`) carries the facts of the OpenJDK Vulnerability Group's advisories
 (<https://openjdk.org/groups/vulnerability/advisories/>): for each advisory its date and the newest affected release of each
-release train it names, and for each CVE the trains it affects. Vedette reads them for builds of OpenJDK other than Oracle's own
-(Eclipse Temurin, Azul Zulu, Microsoft, Liberica, IBM Semeru, Red Hat), which Oracle's statements do not cover.
+release train it names, and for each CVE the trains it affects. Vedette reads them for vendors' builds of OpenJDK other than
+Oracle's own, which Oracle's statements do not cover: Eclipse Temurin, Azul Zulu, Microsoft, Liberica, IBM Semeru and Red Hat's build
+on Windows, and Amazon Corretto for "affected" only. A distribution's own Java packages (such as Ubuntu's `openjdk-17` or Red Hat
+Enterprise Linux's `java-17-openjdk`) keep their distribution's data.
 
 - The advisory pages are saved by hand on the maintainer's machine when a feed release is made: nothing fetches openjdk.org on a
   schedule, and boxes never contact it. The aggregator reads the saved pages (`vedette-feed aggregate --openjdk-dir`) and keeps
