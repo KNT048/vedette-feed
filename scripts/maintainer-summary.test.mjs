@@ -240,3 +240,15 @@ test("a value that is no text never breaks the summary, and a missing start read
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an identity withdrawal is listed with who wrote it, and one the relay wrote is flagged", () => {
+  const dir = repo();
+  try {
+    commit(dir, "identity-maintainer/2026/12/18/aaaaaaaa.json", { schema: "vedette.identity.withdrawal.v1", withdrawals: [] }, relay, "2026-12-18T09:00:00Z");
+    const out = maintainerSummary(dir);
+    assert.match(out, /identity-maintainer\/2026\/12\/18\/aaaaaaaa\.json/);
+    assert.match(out, /Do not merge/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

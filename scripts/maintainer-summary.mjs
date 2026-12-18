@@ -63,7 +63,11 @@ function listFiles(dir, maxFiles) {
   return { files: out, more };
 }
 
-// history reads the commits that touched maintainer/, newest first in the branch's topology (a commit is listed before
+// MAINTAINER_DIRS are the folders of the maintainer's own files: research withdrawals (maintainer/) and identity withdrawals
+// (identity-maintainer/). Both remove published items on the maintainer's word, so the reviewer sees who wrote each.
+const MAINTAINER_DIRS = ["maintainer", "identity-maintainer"];
+
+// history reads the commits that touched the maintainer's folders, newest first in the branch's topology (a commit is listed before
 // its parents whatever dates it claims): for each file, its commits oldest first and the position of the one that
 // added it.
 function history(repo) {
@@ -71,7 +75,7 @@ function history(repo) {
   try {
     text = execFileSync(
       "git",
-      ["-C", repo, "-c", "core.quotePath=false", "log", "--topo-order", "--no-renames", "--format=%x01%H%x00%an%x00%ae%x00%cn%x00%ce%x00%cI", "--name-only", "--", "maintainer/"],
+      ["-C", repo, "-c", "core.quotePath=false", "log", "--topo-order", "--no-renames", "--format=%x01%H%x00%an%x00%ae%x00%cn%x00%ce%x00%cI", "--name-only", "--", ...MAINTAINER_DIRS.map((d) => d + "/")],
       { encoding: "utf8", maxBuffer: 256 << 20 },
     );
   } catch {
@@ -193,7 +197,13 @@ function fileLines(f) {
 // newest first by the branch history; a file without a commit comes first. Every file, the first included, is cut to
 // the budget, and a cut is said at the top and at the bottom of the section.
 export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX_FILES } = {}) {
-  const { files: paths, more } = listFiles(join(repo, "maintainer"), maxFiles);
+  const paths = [];
+  let more = false;
+  for (const d of MAINTAINER_DIRS) {
+    const got = listFiles(join(repo, d), maxFiles - paths.length);
+    paths.push(...got.files);
+    more ||= got.more;
+  }
   const merges = mergeWarning(repo);
   if (paths.length === 0 && merges === "") return "";
   const log = history(repo);

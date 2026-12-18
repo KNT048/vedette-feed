@@ -133,19 +133,19 @@ minisign -V -P RWTQSA1VTnZ4e4eM2iBmUKE1/t5l9pmrScK2+wR/EohjSfFEZQ8VwT/m \
 sed -n 2p "$work/identity.json.minisig" | base64 -d | head -c 2; echo   # must print ED
 ```
 
-Attach both files to the same release as `research.json` (the release made in step 6), before it is published, or to the
-existing release as new assets if only the identity feed changed since:
+Attach both files to the same release as `research.json` (the release made in step 6), before it is published. Every
+release carries all four files, and when only the identity feed changed, cut a new release with the unchanged research
+files and the new identity files (never replace the assets of a published release):
 
 ```sh
 gh release create "$rv" "$work/research.json" "$work/research.json.minisig" \
   "$work/identity.json" "$work/identity.json.minisig" --target "$(git rev-parse HEAD)" --latest
-# or, when the release already exists and its research assets are unchanged:
-gh release upload "$rv" "$work/identity.json" "$work/identity.json.minisig"
 ```
 
-`$rv` is the release tag (the research feed's version). Check the download as in step 7 with
-`releases/latest/download/identity.json`. Boxes read both files from the latest release, so a release without an identity file
-simply leaves boxes with the identity feed they already have.
+`$rv` is the release tag. Check the download as in step 7 with `releases/latest/download/identity.json`. Boxes read both
+files from the latest release. A box that cannot get a verified identity file (none in the release, a failed download)
+uses no shared identifications until it does, and withdraws nothing on that account: findings they opened stay with the
+box's closing rules.
 
 ## When the release key changes
 

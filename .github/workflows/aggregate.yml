@@ -85,7 +85,8 @@ jobs:
             --identity-summary ../identity-summary.md \
             --identity-known feed/identity-known.json \
             --summary ../summary.md
-          if [ -s ../identity-summary.md ]; then { echo; cat ../identity-summary.md; } >> ../summary.md; fi
+          # the identity mappings first: they are what the reviewer must read, and the review summary is cut at its size limit
+          if [ -s ../identity-summary.md ]; then { cat ../identity-summary.md; echo; cat ../summary.md; } > ../summary.both && mv ../summary.both ../summary.md; fi
 
       # The reviewer must see who wrote each of the maintainer's files: a withdrawal needs no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the

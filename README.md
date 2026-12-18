@@ -151,7 +151,8 @@ is this product key". A box that receives it matches the same name without askin
   folder is outside `submissions/`, the only folder the research aggregation reads, so the two never mix. Identity posts
   have their own daily limit per address and do not use up research slots.
 - **The word gate**: every word of the publisher and name must be a word of the product's own vendor or product, a part of
-  at least four letters of them, or a word on a short closed list of generic words ("client", "server", "edition"...). A
+  at least four letters of them written as one word, their first three letters, or a word on a short closed list of
+  generic words ("client", "server", "edition"...). A
   person's name, an internal program name or any other word keeps the item out. The relay and the box use the same list.
 - **Checked on public data**: the aggregator confirms that the product key exists in the public CVE data by the CVE the
   item cites. Keys it cannot find are not published.

@@ -70,7 +70,7 @@ function keyWords(k) {
   const words = new Set();
   const joined = [];
   for (const part of [k.vendor, k.product]) {
-    const ws = part.split(/[^a-z0-9]/).filter((w) => w !== "");
+    const ws = part.replaceAll("\\", "").split(/[^a-z0-9]/).filter((w) => w !== ""); // the CPE escape goes first, as in Go
     for (const w of ws) words.add(w);
     joined.push(ws.join(""));
   }
