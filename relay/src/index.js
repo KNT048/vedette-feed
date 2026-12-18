@@ -1,4 +1,5 @@
-// Vedette research feed relay: a Cloudflare Worker with one endpoint, POST /v1/submit.
+// Vedette research feed relay: a Cloudflare Worker with two endpoints: POST /v1/submit (research claims) and
+// POST /v1/submit-identity (program-name identities, schema vedette.identity.v1, stored under identity/).
 //
 // A box sends the results of its own CVE research (claims of what public pages state about products, schema
 // vedette.research.v2). The relay validates every claim as the box's reference code does, re-serialises only the
@@ -9,13 +10,20 @@
 // that expires after two days; the address itself is never stored, written or logged. Nothing is logged.
 
 import { MAX_BODY, checkSubmission, parseBody } from "./validate.js";
+import { validateIdentitySubmission } from "./identity.js";
 
 const PATH = "/v1/submit";
+const IDENTITY_PATH = "/v1/submit-identity";
+// Each route has its own rate-limit key prefix, so identity posts never use up research slots, its own commit message and
+// its own top-level folder. The research aggregator reads only submissions/ and maintainer/; identity/ is outside both.
+const ROUTES = {
+  [PATH]: { prefix: "rate:", message: "Add a research submission", folder: "submissions", check: checkSubmission, listKey: "claims" },
+  [IDENTITY_PATH]: { prefix: "rate-identity:", message: "Add an identity submission", folder: "identity", check: validateIdentitySubmission, listKey: "items" },
+};
 const DEFAULT_LIMIT = 4;
 const RATE_TTL_SECONDS = 2 * 24 * 60 * 60;
 const GITHUB_API = "https://api.github.com";
 const GITHUB_TIMEOUT_MS = 15_000;
-const COMMIT_MESSAGE = "Add a research submission";
 const BOT = { name: "vedette-feed-relay", email: "relay@vedette-feed.invalid" };
 const repoRE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const branchRE = /^[A-Za-z0-9._-][A-Za-z0-9._/-]{0,99}$/;
@@ -32,7 +40,8 @@ export default {
 
 async function handle(request, env) {
   const url = new URL(request.url);
-  if (url.pathname !== PATH) return json(404, { error: "not found" });
+  const route = Object.hasOwn(ROUTES, url.pathname) ? ROUTES[url.pathname] : null;
+  if (!route) return json(404, { error: "not found" });
   if (request.method !== "POST") return json(405, { error: "method not allowed" }, { Allow: "POST" });
   const type = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return json(415, { error: "content type must be application/json" });
@@ -42,7 +51,7 @@ async function handle(request, env) {
 
   const now = new Date();
   const day = now.toISOString().slice(0, 10);
-  const rateKey = await rateLimitKey(config.salt, clientAddress(request), day);
+  const rateKey = await rateLimitKey(config.salt, clientAddress(request), day, route.prefix);
   const used = Number.parseInt((await env.RATE_KV.get(rateKey)) ?? "0", 10) || 0;
   if (used >= config.limit) return json(429, { error: "too many submissions today" }, { "Retry-After": String(secondsToNextDay(now)) });
 
@@ -52,7 +61,7 @@ async function handle(request, env) {
   const parsed = parseBody(text);
   if (parsed.error) return json(400, { error: parsed.error });
   const body = parsed.value;
-  const result = checkSubmission(body);
+  const result = route.check(body);
   if (result.error) return json(400, { error: result.error });
   const answer = { accepted: result.accepted.length, rejected: result.rejected };
   if (result.accepted.length === 0) return json(202, answer);
@@ -65,14 +74,14 @@ async function handle(request, env) {
     schema: body.schema,
     contributor: result.contributor,
     box_version: result.boxVersion,
-    claims: result.accepted,
+    [route.listKey]: result.accepted,
   };
   // Compact, one line: only the aggregator reads these files (people review its summary), and indenting a full
   // submission would cost about a millisecond more of the CPU budget and a third more bytes to hash and encode.
   const bytes = new TextEncoder().encode(JSON.stringify(file) + "\n");
   const digest = await sha256Hex(bytes);
-  const path = `submissions/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${result.contributor}-${digest.slice(0, 8)}.json`;
-  const ok = await writeFile(config, path, bytes, day);
+  const path = `${route.folder}/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${result.contributor}-${digest.slice(0, 8)}.json`;
+  const ok = await writeFile(config, path, bytes, day, route.message);
   if (!ok) return json(503, { error: "the submission could not be stored; try again tomorrow" }, { "Retry-After": "86400" });
   return json(202, answer);
 }
@@ -112,11 +121,11 @@ function expandIPv6(ip) {
   return groups.map((g) => g.replace(/^0+(?=.)/, ""));
 }
 
-export async function rateLimitKey(salt, address, day) {
+export async function rateLimitKey(salt, address, day, prefix = "rate:") {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = await crypto.subtle.sign("HMAC", key, enc.encode(address + "|" + day));
-  return "rate:" + hex(new Uint8Array(mac));
+  return prefix + hex(new Uint8Array(mac));
 }
 
 function secondsToNextDay(now) {
@@ -158,7 +167,7 @@ async function readBody(request) {
 
 // writeFile creates the file on the submissions branch. The same contributor sending the same claims on the
 // same day gives the same path: a file that already exists counts as written.
-async function writeFile(config, path, bytes, day) {
+async function writeFile(config, path, bytes, day, message) {
   const endpoint = `${GITHUB_API}/repos/${config.repo}/contents/${path}`;
   const headers = {
     Accept: "application/vnd.github+json",
@@ -169,7 +178,7 @@ async function writeFile(config, path, bytes, day) {
   };
   // Author and committer are a fixed bot dated at the start of the day: the commit carries no time of day.
   const who = { ...BOT, date: `${day}T00:00:00Z` };
-  const payload = JSON.stringify({ message: COMMIT_MESSAGE, content: base64(bytes), branch: config.branch, committer: who, author: who });
+  const payload = JSON.stringify({ message, content: base64(bytes), branch: config.branch, committer: who, author: who });
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(endpoint, { method: "PUT", headers, body: payload, signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS) });
     if (res.status === 201 || res.status === 200) return true;

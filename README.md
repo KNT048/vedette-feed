@@ -136,6 +136,31 @@ and checks the quote with the same code a box uses.
 - Only a signed feed is used, and receiving boxes never close a finding on shared data: a shared "unaffected"
   waits for a person to confirm.
 
+## The identity file
+
+Alongside the research feed there is a second, separate file, `identity.json` (schema `vedette.identity.feed.v1`).
+It lists program names that boxes found to be a product the public CVE data names: "this publisher and program name
+is this product key". A box that receives it matches the same name without asking its own model.
+
+- **What a box sends** to `POST /v1/submit-identity` (schema `vedette.identity.v1`, at most 500 items, 256 KiB): per
+  item the cleaned publisher and program name, the product key it maps to (a CPE vendor and product, a CVE record
+  product key or an exploited-list vendor and product), one public CVE that names that product, the model family and the
+  day. Never an installed version, a device, an owner, an address or the box.
+- **The relay** checks every item on its own, as the box does, and stores the accepted ones under the top-level
+  `identity/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json` of the `submissions` branch. That
+  folder is outside `submissions/`, the only folder the research aggregation reads, so the two never mix. Identity posts
+  have their own daily limit per address and do not use up research slots.
+- **The word gate**: every word of the publisher and name must be a word of the product's own vendor or product, a part of
+  at least four letters of them, or a word on a short closed list of generic words ("client", "server", "edition"...). A
+  person's name, an internal program name or any other word keeps the item out. The relay and the box use the same list.
+- **Checked on public data**: the aggregator confirms that the product key exists in the public CVE data by the CVE the
+  item cites. Keys it cannot find are not published.
+- **72 hour hold**: a new item is published only after the aggregator has held it for 72 hours.
+- **Maintainer review**: a new mapping appears in the review summary of the proposed feed, and a maintainer reads it
+  before the feed is merged and signed.
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD.
+
 ## Layout
 
 | Path | What |
@@ -145,14 +170,15 @@ and checks the quote with the same code a box uses.
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v2`) |
-| `scripts/statement.mjs` | Prints the statement the release key signs for a feed file |
+| `feed/identity.json`, `feed/identity-checks.json` | The identity feed (schema `vedette.identity.feed.v1`) and the aggregator's cache of its public-data checks |
+| `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
-files under `maintainer/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2`.
+files under `maintainer/YYYY/MM/DD/`. Identity submissions are under `identity/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2` (research) or `vedette identity feed v1` (identity).
 
 ## Running the relay
 
@@ -191,7 +217,7 @@ npx wrangler@4.169.0 deploy
 
 The relay is then at `https://vedette-feed-relay.<account subdomain>.workers.dev/v1/submit` (or a custom domain
 added in the Cloudflare dashboard). Its base address, without `/v1/submit`, is what an administrator enters as the
-relay address in Vedette. Logs and traces are off in `wrangler.toml`; keep them off.
+relay address in Vedette. The identity route is the same host at `/v1/submit-identity`. Logs and traces are off in `wrangler.toml`; keep them off.
 
 To try it, a box-shaped request (expect `202` and a new file on `submissions`):
 

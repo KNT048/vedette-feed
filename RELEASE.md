@@ -83,6 +83,70 @@ releases (key id `7B78764E550D48D0`, the key in use, never the offline backup ke
 Never replace the assets of a published release: publish a new version instead. A pre-release or a draft is not
 "latest", so boxes ignore it until it is published as the latest release.
 
+## Deploying the relay route for identities
+
+The identity route (`POST /v1/submit-identity`) ships with the relay Worker. It uses the same bindings and secrets as
+the research route; nothing new to configure. From a clean checkout of `main`:
+
+```sh
+cd relay
+node --test                                  # must pass
+npx wrangler@4.169.0 deploy
+```
+
+Check it: an empty body must be refused with 400, and the research route must still answer as before.
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' --data '{}' \
+  https://<relay host>/v1/submit-identity     # 400
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' --data '{}' \
+  https://<relay host>/v1/submit              # 400
+```
+
+## Releasing the identity feed
+
+The identity feed is `feed/identity.json`, proposed by the same workflow and the same `feed-update` pull request as the
+research feed. It is signed with the same key, over a statement of the same form with its own header:
+
+```text
+vedette identity feed v1
+version <version>
+<SHA-256 of the exact bytes of identity.json, lower-case hex> identity.json
+```
+
+In the review (step 1 above), read the new identity mappings in the summary: each publisher and program name must be what
+the product key says it is, and no word may look like a person, a company of the customer or an internal name. Then, after
+step 2, for the identity file:
+
+```sh
+v="$(node -p 'JSON.parse(require("fs").readFileSync("feed/identity.json", "utf8")).version')"
+cp feed/identity.json "$work/identity.json"
+node scripts/statement.mjs "$work/identity.json" > "$work/identity.statement"
+cat "$work/identity.statement"      # the first line must be: vedette identity feed v1
+
+minisign -S -s <path to the release minisign secret key> \
+  -m "$work/identity.statement" -x "$work/identity.json.minisig" \
+  -t "file:identity.json version:$v"
+
+minisign -V -P RWTQSA1VTnZ4e4eM2iBmUKE1/t5l9pmrScK2+wR/EohjSfFEZQ8VwT/m \
+  -m "$work/identity.statement" -x "$work/identity.json.minisig"
+sed -n 2p "$work/identity.json.minisig" | base64 -d | head -c 2; echo   # must print ED
+```
+
+Attach both files to the same release as `research.json` (the release made in step 6), before it is published, or to the
+existing release as new assets if only the identity feed changed since:
+
+```sh
+gh release create "$rv" "$work/research.json" "$work/research.json.minisig" \
+  "$work/identity.json" "$work/identity.json.minisig" --target "$(git rev-parse HEAD)" --latest
+# or, when the release already exists and its research assets are unchanged:
+gh release upload "$rv" "$work/identity.json" "$work/identity.json.minisig"
+```
+
+`$rv` is the release tag (the research feed's version). Check the download as in step 7 with
+`releases/latest/download/identity.json`. Boxes read both files from the latest release, so a release without an identity file
+simply leaves boxes with the identity feed they already have.
+
 ## When the release key changes
 
 Boxes trust only the keys compiled into the Vedette version they run. Sign the feed with whichever key signs
