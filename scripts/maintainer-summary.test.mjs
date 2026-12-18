@@ -151,7 +151,7 @@ test("more files than are read: a warning, not a silent drop", () => {
     execFileSync("git", ["-C", dir, "add", "--", "maintainer"]);
     commitStaged(dir, owner, "2026-12-01T09:00:00Z");
     const out = maintainerSummary(dir, { maxFiles: 3 });
-    assert.match(out, /More than 3 files are under maintainer\/: only the first 3 were read here/);
+    assert.match(out, /More than 3 files are under maintainer\/ and identity-maintainer\/: only the first 3 were read here/);
     assert.equal((out.match(/^### /gm) || []).length, 3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -236,6 +236,23 @@ test("a value that is no text never breaks the summary, and a missing start read
     assert.ok(out.includes("| CVE-2024-0001"), out);
     assert.ok(!out.includes("undefined"), out);
     assert.ok(out.split("\n").find((l) => l.startsWith("| CVE-2024-0002")).includes("from \\(none\\)"), out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an identity withdrawal is listed with who wrote it, and one the relay wrote is flagged", () => {
+  const dir = repo();
+  try {
+    const w = { item: { key_version: 1, publisher: "adobe", name: "adobe flash player", maps_to: { kind: "cpe", vendor: "adobe", product: "flash_player" } },
+      reason: "maps to the wrong product", withdrawn_at: "2026-12-18" };
+    commit(dir, "identity-maintainer/2026/12/18/aaaaaaaa.json", { schema: "vedette.identity.withdrawal.v1", withdrawals: [w] }, relay, "2026-12-18T09:00:00Z");
+    const out = maintainerSummary(dir);
+    assert.match(out, /identity-maintainer\/2026\/12\/18\/aaaaaaaa\.json/);
+    assert.match(out, /Do not merge/);
+    assert.match(out, /1 identity withdrawal\(s\):/);
+    assert.match(out, /cpe:adobe:flash\\?_player/);
+    assert.ok(!out.includes("the aggregator rejects it"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

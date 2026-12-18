@@ -2,7 +2,7 @@ name: Aggregate submissions
 
 # Every accepted submission the relay writes is a commit on the submissions branch (submissions/), and the maintainer's
 # withdrawals are files under maintainer/ on the same branch. This workflow turns them into a proposed
-# feed/research.json on the feed-update branch; a maintainer reviews and merges it, then signs and releases the feed on
+# feed/research.json (and feed/identity.json, see below) on the feed-update branch; a maintainer reviews and merges it, then signs and releases the feed on
 # their own machine (RELEASE.md). No signing key is ever available here.
 #
 # It runs on a schedule and on demand, always from main. A push to submissions cannot start it: that branch shares no
@@ -26,8 +26,8 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs. Bump GO_VERSION with it to the go line of
   # that commit's go.mod. It must be a commit whose aggregator reads format v2 (vedette.research.v2 claims, withdrawal v2
   # files and a vedette.research.feed.v2 feed); older ones read only the earlier format.
-  VEDETTE_FEED_COMMIT: "85ed92673a12296e0d0f7e0e3c937f736764d5a8"
-  GO_VERSION: "1.26.11"
+  VEDETTE_FEED_COMMIT: "96b78d54966a5541e3069a4b9a0f9f02c189fcb2"
+  GO_VERSION: "1.26.12"
 
 jobs:
   aggregate:
@@ -69,12 +69,24 @@ jobs:
       - name: Aggregate
         working-directory: feed-main
         run: |
-          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer feed
+          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer ../feed-submissions/identity ../feed-submissions/identity-maintainer feed
+          # The identity flags are one block. The identity files are a top-level folder of the submissions branch, apart
+          # from submissions/, which the research aggregation reads. The aggregator checks each identity item's key
+          # against public CVE data (feed/identity-known.json caches the answers between runs), holds a new item for
+          # 72 hours, reads the previous feed from --identity-out and rewrites it only when its items change. The
+          # maintainer's identity withdrawals live in identity-maintainer/. Its summary comes first in the review summary.
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
             --submissions ../feed-submissions/submissions \
             --maintainer ../feed-submissions/maintainer \
             --out feed/research.json \
+            --identity-submissions ../feed-submissions/identity \
+            --identity-maintainer ../feed-submissions/identity-maintainer \
+            --identity-out feed/identity.json \
+            --identity-summary ../identity-summary.md \
+            --identity-known feed/identity-known.json \
             --summary ../summary.md
+          # the identity mappings first: they are what the reviewer must read, and the review summary is cut at its size limit
+          if [ -s ../identity-summary.md ]; then { cat ../identity-summary.md; echo; cat ../summary.md 2>/dev/null; } > ../summary.both; mv ../summary.both ../summary.md; fi
 
       # The reviewer must see who wrote each of the maintainer's files: a withdrawal needs no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the
@@ -87,8 +99,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$(git status --porcelain -- feed/research.json)" ]; then
-            echo "The feed is unchanged; nothing to propose." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -z "$(git status --porcelain -- feed/research.json feed/identity.json feed/identity-known.json)" ]; then
+            echo "The feeds are unchanged; nothing to propose." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           gh auth setup-git
@@ -98,7 +110,11 @@ jobs:
           # the maintainer's pull request (RELEASE.md) shows exactly what this run checked.
           git switch -C feed-update
           cp ../review.md SUMMARY.md
-          git add feed/research.json SUMMARY.md
-          git commit --quiet -m "Update the research feed"
+          # Only files that exist: the identity files appear with the first identity run.
+          for f in feed/research.json feed/identity.json feed/identity-known.json; do
+            if [ -e "$f" ]; then git add "$f"; fi
+          done
+          git add SUMMARY.md
+          git commit --quiet -m "Update the feeds"
           git push --force origin feed-update
           cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
