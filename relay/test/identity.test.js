@@ -154,10 +154,20 @@ test("each item field is checked", () => {
   ];
   for (const [patch, reason] of bad) assert.equal(checkItem(item(patch)).reason, reason, JSON.stringify(patch).slice(0, 50));
   assert.equal(checkItem(null).reason, "item is not an object");
-  assert.equal(checkItem(item({ maps_to: { kind: "kev", vendor: "a\\.b", product: "vlc" } })).reason, "words");
+  assert.equal(checkItem(item({ maps_to: { kind: "cpe", vendor: "a\\.b", product: "vlc" } })).reason, "words");
   assert.ok(checkItem(item()).item);
   assert.ok(checkItem(item({ made: "2028-02-29" })).item);
   assert.equal(checkItem(item({ made: "2027-02-29" })).reason, "made");
+});
+
+test("a kev key may hold spaces; the same key as a cpe is rejected; spaces must be single and inside", () => {
+  const kev = { kind: "kev", vendor: "ivanti", product: "connect secure" };
+  assert.ok(checkItem(item({ name: "ivanti connect secure", publisher: "ivanti", maps_to: kev })).item);
+  assert.equal(checkItem(item({ name: "ivanti connect secure", publisher: "ivanti", maps_to: { ...kev, kind: "cpe" } })).reason, "maps_to.product");
+  for (const product of ["connect  secure", " connect secure", "connect secure "]) {
+    assert.equal(checkItem(item({ name: "ivanti connect secure", publisher: "ivanti", maps_to: { ...kev, product } })).reason, "maps_to.product", product);
+  }
+  assert.ok(checkItem(item({ name: "acme tool", publisher: "", maps_to: { kind: "kev", vendor: "acme", product: "o'neil (x)/y&z+" } })).item);
 });
 
 test("the public-word rule: product words, 4-letter parts of the joined form and generic words pass; any other word fails", () => {

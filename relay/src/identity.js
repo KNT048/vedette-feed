@@ -16,7 +16,8 @@ const MAX_REASON = 64;
 const KEY_VERSION = 1;
 
 const wordRE = /^[a-z0-9+#]{1,64}$/;
-const keyPartRE = /^[a-z0-9][a-z0-9._~\\-]{0,99}$/; // the backslash is the CPE escape, as in Go
+const keyPartRE = /^[a-z0-9][a-z0-9._~\\-]{0,99}$/; // cpe and record; the backslash is the CPE escape, as in Go
+const kevPartRE = /^[a-z0-9][a-z0-9 ._~&+/'()-]{0,99}$/; // kev: the exploited list's own vendor and product
 const cveRE = /^CVE-[0-9]{4}-[0-9]{4,7}$/;
 const modelRE = /^[a-z][a-z0-9.-]{0,39}$/;
 const contributorRE = /^c-[a-z2-7]{22}$/;
@@ -64,12 +65,12 @@ function isDay(s) {
 // norm keeps only [a-z0-9] of the lower-cased text (productid.Norm).
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-// keyWords are the words of a product's vendor and product (split at _ - . ~ and the CPE escape) and the joins of each.
+// keyWords are the words of a product's vendor and product (split at every character but a-z and 0-9) and the joins of each.
 function keyWords(k) {
   const words = new Set();
   const joined = [];
   for (const part of [k.vendor, k.product]) {
-    const ws = part.replaceAll("\\", "").split(/[_.~-]/).filter((w) => w !== "");
+    const ws = part.split(/[^a-z0-9]/).filter((w) => w !== "");
     for (const w of ws) words.add(w);
     joined.push(ws.join(""));
   }
@@ -110,8 +111,10 @@ export function checkItem(raw) {
   const name = text(raw.name);
   if (name === null || name === "") return { reason: "name" };
   if (!KEY_KINDS.has(maps.kind)) return { reason: "maps_to.kind" };
-  if (typeof maps.vendor !== "string" || !keyPartRE.test(maps.vendor)) return { reason: "maps_to.vendor" };
-  if (typeof maps.product !== "string" || !keyPartRE.test(maps.product)) return { reason: "maps_to.product" };
+  const partRE = maps.kind === "kev" ? kevPartRE : keyPartRE;
+  const partOK = (x) => typeof x === "string" && partRE.test(x) && x === x.split(" ").filter((w) => w !== "").join(" ");
+  if (!partOK(maps.vendor)) return { reason: "maps_to.vendor" };
+  if (!partOK(maps.product)) return { reason: "maps_to.product" };
   if (typeof raw.cve !== "string" || !cveRE.test(raw.cve)) return { reason: "cve" };
   if (typeof raw.model !== "string" || !modelRE.test(raw.model)) return { reason: "model" };
   if (typeof raw.made !== "string" || !isDay(raw.made)) return { reason: "made" };
