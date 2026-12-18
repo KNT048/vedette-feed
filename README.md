@@ -170,7 +170,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
 | `feed/research.json` | The current feed (schema `vedette.research.feed.v2`) |
-| `feed/identity.json`, `feed/identity-checks.json` | The identity feed (schema `vedette.identity.feed.v1`) and the aggregator's cache of its public-data checks |
+| `feed/identity.json`, `feed/identity-known.json` | The identity feed (schema `vedette.identity.feed.v1`) and the aggregator's cache of its public-data checks |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |

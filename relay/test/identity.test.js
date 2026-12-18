@@ -177,6 +177,9 @@ test("the public-word rule: product words, 4-letter parts of the joined form and
   assert.ok(publicIdentity("", "pan os for windows enterprise edition", k));
   assert.ok(!publicIdentity("", "pan os of jsmith", k));
   assert.ok(!publicIdentity("", "", k));
+  const vlc = { kind: "record", vendor: "videolan", product: "vlcmediaplayer" };
+  assert.ok(publicIdentity("videolan", "vlc", vlc)); // the first three letters of a key written as one word
+  assert.ok(!publicIdentity("videolan", "mediaplayer abc", vlc));
   assert.ok(!publicIdentity("acme", "pan os", k), "a word of 4 letters that is not part of the key");
   assert.ok(!publicIdentity("", "pan os xyz", k), "a word shorter than 4 letters that is not a key word");
 });

@@ -84,7 +84,9 @@ export function publicIdentity(publisher, name, k) {
   const ok = (w) => {
     if (words.has(w) || GENERIC_WORDS.has(w)) return true;
     const n = norm(w);
-    return n.length >= 4 && joined.some((j) => j.includes(n));
+    if (n.length >= 4) return joined.some((j) => j.includes(n));
+    // the start of a joined key ("vlc" of vlcmediaplayer, a record key written as one word)
+    return n.length === 3 && joined.some((j) => j.startsWith(n));
   };
   const ns = name.split(" ").filter((w) => w !== "");
   if (ns.length === 0) return false;

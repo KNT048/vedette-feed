@@ -69,20 +69,23 @@ jobs:
       - name: Aggregate
         working-directory: feed-main
         run: |
-          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer ../feed-submissions/identity feed
+          mkdir -p ../feed-submissions/submissions ../feed-submissions/maintainer ../feed-submissions/identity ../feed-submissions/identity-maintainer feed
           # The identity flags are one block. The identity files are a top-level folder of the submissions branch, apart
           # from submissions/, which the research aggregation reads. The aggregator checks each identity item's key
-          # against public CVE data (feed/identity-checks.json caches the answers between runs), holds a new item for
-          # 72 hours and carries items of the previous feed forward (--identity-previous).
+          # against public CVE data (feed/identity-known.json caches the answers between runs), holds a new item for
+          # 72 hours, reads the previous feed from --identity-out and rewrites it only when its items change. The
+          # maintainer's identity withdrawals live in identity-maintainer/. Its summary is appended to the review summary.
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
             --submissions ../feed-submissions/submissions \
             --maintainer ../feed-submissions/maintainer \
             --out feed/research.json \
             --identity-submissions ../feed-submissions/identity \
-            --identity-previous feed/identity.json \
-            --identity-checks feed/identity-checks.json \
+            --identity-maintainer ../feed-submissions/identity-maintainer \
             --identity-out feed/identity.json \
+            --identity-summary ../identity-summary.md \
+            --identity-known feed/identity-known.json \
             --summary ../summary.md
+          if [ -s ../identity-summary.md ]; then { echo; cat ../identity-summary.md; } >> ../summary.md; fi
 
       # The reviewer must see who wrote each of the maintainer's files: a withdrawal needs no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the
@@ -95,7 +98,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$(git status --porcelain -- feed/research.json feed/identity.json feed/identity-checks.json)" ]; then
+          if [ -z "$(git status --porcelain -- feed/research.json feed/identity.json feed/identity-known.json)" ]; then
             echo "The feeds are unchanged; nothing to propose." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -107,7 +110,7 @@ jobs:
           git switch -C feed-update
           cp ../review.md SUMMARY.md
           # Only files that exist: the identity files appear with the first identity run.
-          for f in feed/research.json feed/identity.json feed/identity-checks.json; do
+          for f in feed/research.json feed/identity.json feed/identity-known.json; do
             if [ -e "$f" ]; then git add "$f"; fi
           done
           git add SUMMARY.md
