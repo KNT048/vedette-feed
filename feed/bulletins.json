@@ -1,0 +1,534 @@
+{
+  "schema": "vedette.bulletins.v1",
+  "version": "2026.12.18.1",
+  "facts": [
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2023-47310/",
+      "date": "2025-06-30",
+      "cve": "CVE-2023-47310",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.13"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2023-47310/",
+      "date": "2025-06-30",
+      "cve": "CVE-2023-47310",
+      "product": "mikrotik|routeros",
+      "fixed": "7.14"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2024-27686/",
+      "date": "2024-04-02",
+      "cve": "CVE-2024-27686",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.14"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2024-54772/",
+      "date": "2025-02-18",
+      "cve": "CVE-2024-54772",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.18"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2024-54772/",
+      "date": "2025-02-18",
+      "cve": "CVE-2024-54772",
+      "product": "mikrotik|routeros",
+      "fixed": "7.18"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2025-6443/",
+      "date": "2025-06-25",
+      "cve": "CVE-2025-6443",
+      "product": "mikrotik|routeros",
+      "fixed": "7.20"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2025-6563/",
+      "date": "2025-07-03",
+      "cve": "CVE-2025-6563",
+      "product": "mikrotik|routeros",
+      "fixed": "7.20"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.20.1/CHANGELOG",
+      "date": "2025-10-10",
+      "cve": "CVE-2025-10948",
+      "product": "mikrotik|routeros",
+      "fixed": "7.20.1"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2025-10948/",
+      "date": "2025-09-25",
+      "cve": "CVE-2025-10948",
+      "product": "mikrotik|routeros",
+      "fixed": "7.20.1"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2025-42611/",
+      "date": "2026-10-06",
+      "cve": "CVE-2025-42611",
+      "product": "mikrotik|routeros",
+      "fixed": "7.21"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.23.6/CHANGELOG",
+      "date": "2026-09-14",
+      "cve": "CVE-2026-16347",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.6"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.3/CHANGELOG",
+      "date": "2026-09-14",
+      "cve": "CVE-2026-16347",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.3"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25/CHANGELOG",
+      "date": "2026-10-22",
+      "cve": "CVE-2026-31431",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-52346/",
+      "date": "2026-09-16",
+      "cve": "CVE-2026-52346",
+      "product": "mikrotik|routeros",
+      "fixed": "7.21.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-52346/",
+      "date": "2026-09-16",
+      "cve": "CVE-2026-52346",
+      "product": "mikrotik|routeros",
+      "fixed": "7.22.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.7/CHANGELOG",
+      "date": "2026-11-19",
+      "cve": "CVE-2026-63887",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.7"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.2/CHANGELOG",
+      "date": "2026-11-20",
+      "cve": "CVE-2026-63887",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.7/CHANGELOG",
+      "date": "2026-11-19",
+      "cve": "CVE-2026-64320",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.7"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.2/CHANGELOG",
+      "date": "2026-11-20",
+      "cve": "CVE-2026-64320",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.2"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67276",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.21"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67276",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67276",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67277",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.21"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67277",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67277",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.23.6/CHANGELOG",
+      "date": "2026-09-14",
+      "cve": "CVE-2026-67278",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.6"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67278",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.6"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.3/CHANGELOG",
+      "date": "2026-09-14",
+      "cve": "CVE-2026-67278",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.3"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67278",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.3"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67279",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.21"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67279",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67279",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25/CHANGELOG",
+      "date": "2026-10-22",
+      "cve": "CVE-2026-67280",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/6.49.22/CHANGELOG",
+      "date": "2026-09-16",
+      "cve": "CVE-2026-67281",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.22"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67281",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-67281",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.7/CHANGELOG",
+      "date": "2026-11-19",
+      "cve": "CVE-2026-68431",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.7"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.2/CHANGELOG",
+      "date": "2026-11-20",
+      "cve": "CVE-2026-68431",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/6.49.23/CHANGELOG",
+      "date": "2026-10-07",
+      "cve": "CVE-2026-84411",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.23"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-84411/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-84411",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.23"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.23.8/CHANGELOG",
+      "date": "2026-10-08",
+      "cve": "CVE-2026-84411",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.8"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-84411/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-84411",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.8"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-84411/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-84411",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-86060",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.21"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-86060",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/september-2026-vulnerability/",
+      "date": "2026-09-03",
+      "cve": "CVE-2026-86060",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-88464/",
+      "date": "2026-10-20",
+      "cve": "CVE-2026-88464",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.3"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-88464/",
+      "date": "2026-10-20",
+      "cve": "CVE-2026-88464",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-89020/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-89020",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.21"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-89020/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-89020",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.4"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-89020/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-89020",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-89021/",
+      "date": "2026-10-06",
+      "cve": "CVE-2026-89021",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.2"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.6/CHANGELOG",
+      "date": "2026-10-30",
+      "cve": "CVE-2026-98432",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.6"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-98432/",
+      "date": "2026-11-03",
+      "cve": "CVE-2026-98432",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.6"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.1/CHANGELOG",
+      "date": "2026-11-02",
+      "cve": "CVE-2026-98432",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.1"
+    },
+    {
+      "source": "mikrotik-notices",
+      "url": "https://mikrotik.com/supportsec/cve-2026-98432/",
+      "date": "2026-11-03",
+      "cve": "CVE-2026-98432",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.1"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.8/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-99362",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.8"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.3/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-99362",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.3"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/6.49.24/CHANGELOG",
+      "date": "2026-12-08",
+      "cve": "CVE-2026-99744",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.24"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.8/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-99744",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.8"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.3/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-99744",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.3"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.23.8/CHANGELOG",
+      "date": "2026-10-08",
+      "cve": "CVE-2026-103903",
+      "product": "mikrotik|routeros",
+      "fixed": "7.23.8"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.5/CHANGELOG",
+      "date": "2026-09-29",
+      "cve": "CVE-2026-103903",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.5"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/6.49.24/CHANGELOG",
+      "date": "2026-12-08",
+      "cve": "CVE-2026-139281",
+      "product": "mikrotik|routeros",
+      "fixed": "6.49.24"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.24.8/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-139281",
+      "product": "mikrotik|routeros",
+      "fixed": "7.24.8"
+    },
+    {
+      "source": "mikrotik-changelog",
+      "url": "https://upgrade.mikrotik.com/routeros/7.25.3/CHANGELOG",
+      "date": "2026-12-07",
+      "cve": "CVE-2026-139281",
+      "product": "mikrotik|routeros",
+      "fixed": "7.25.3"
+    }
+  ]
+}

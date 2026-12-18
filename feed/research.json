@@ -1,7 +1,7 @@
 {
   "schema": "vedette.research.feed.v2",
-  "version": "2026.12.15.1",
-  "published": "2026-12-15T02:13:07Z",
+  "version": "2026.12.18.1",
+  "published": "2026-12-18T23:52:26Z",
   "claims": [
     {
       "cve": "CVE-2020-3992",
