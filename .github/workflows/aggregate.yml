@@ -74,7 +74,7 @@ jobs:
           # from submissions/, which the research aggregation reads. The aggregator checks each identity item's key
           # against public CVE data (feed/identity-known.json caches the answers between runs), holds a new item for
           # 72 hours, reads the previous feed from --identity-out and rewrites it only when its items change. The
-          # maintainer's identity withdrawals live in identity-maintainer/. Its summary is appended to the review summary.
+          # maintainer's identity withdrawals live in identity-maintainer/. Its summary comes first in the review summary.
           go run "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}" aggregate \
             --submissions ../feed-submissions/submissions \
             --maintainer ../feed-submissions/maintainer \
@@ -86,7 +86,7 @@ jobs:
             --identity-known feed/identity-known.json \
             --summary ../summary.md
           # the identity mappings first: they are what the reviewer must read, and the review summary is cut at its size limit
-          if [ -s ../identity-summary.md ]; then { cat ../identity-summary.md; echo; cat ../summary.md; } > ../summary.both && mv ../summary.both ../summary.md; fi
+          if [ -s ../identity-summary.md ]; then { cat ../identity-summary.md; echo; cat ../summary.md 2>/dev/null; } > ../summary.both; mv ../summary.both ../summary.md; fi
 
       # The reviewer must see who wrote each of the maintainer's files: a withdrawal needs no other box's agreement. The
       # script comes from main; it only reads the files and the branch history. It puts that list first and the

@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 const RELAY_NAME = "vedette-feed-relay";
 const RELAY_EMAIL = "relay@vedette-feed.invalid";
 const MAX_FILE = 4 * 256 * 1024; // what the aggregator reads at most
-export const MAX_FILES = 5000; // files looked at under maintainer/
+export const MAX_FILES = 5000; // files looked at under maintainer/ and identity-maintainer/
 export const SECTION_MAX = 20000; // bytes of the maintainer section
 export const SUMMARY_MAX = 60000; // bytes of SUMMARY.md
 const NOTICE_ROOM = 600; // bytes kept free for the notices that say what was cut
@@ -122,16 +122,17 @@ function mergeWarning(repo) {
 }
 
 const WITHDRAWAL_SCHEMA = "vedette.research.withdrawal.v2";
+const IDENTITY_WITHDRAWAL_SCHEMA = "vedette.identity.withdrawal.v1"; // the files of identity-maintainer/
 
 // readWithdrawals reads a maintainer file: { withdrawals } for a withdrawal file (schema vedette.research.withdrawal.v2 with a
 // list of withdrawals), else { error }. The maintainer's directory holds nothing else: a file of claims or of another
 // schema is rejected by the aggregator.
-function readWithdrawals(path) {
+function readWithdrawals(path, schema = WITHDRAWAL_SCHEMA) {
   try {
     if (statSync(path).size > MAX_FILE) return { error: "larger than the aggregator reads" };
     const body = JSON.parse(readFileSync(path, "utf8"));
     if (!body || typeof body !== "object") return { error: "not a withdrawal file" };
-    if (body.schema !== WITHDRAWAL_SCHEMA) return { error: `not a withdrawal file (schema ${md(String(body.schema), 40)})` };
+    if (body.schema !== schema) return { error: `not a withdrawal file (schema ${md(String(body.schema), 40)})` };
     if (!Array.isArray(body.withdrawals)) return { error: "a withdrawal file without a list of withdrawals" };
     return { withdrawals: body.withdrawals };
   } catch {
@@ -174,10 +175,25 @@ function fileLines(f) {
       headLines.push(`**Changed ${later.length} time(s) after it was added**, by ${[...new Set(later.map((c) => who(c.author, c.authorEmail)))].join(", ")}.`, "");
     }
   }
-  const r = readWithdrawals(f.path);
+  const identity = f.rel.startsWith("identity-maintainer/");
+  const r = readWithdrawals(f.path, identity ? IDENTITY_WITHDRAWAL_SCHEMA : WITHDRAWAL_SCHEMA);
   if (r.error) {
     headLines.push(`The file is ${r.error}; the aggregator rejects it: the maintainer's directory holds withdrawals only.`, "");
     return { headLines, rows: [] };
+  }
+  if (identity) {
+    headLines.push(`${r.withdrawals.length} identity withdrawal(s):`, "", "| Publisher | Name | Product key | Reason | Withdrawn on |", "|---|---|---|---|---|");
+    const rows = r.withdrawals.map((w) => {
+      try {
+        const e = w && typeof w === "object" ? w : {};
+        const it = e.item && typeof e.item === "object" ? e.item : {};
+        const k = it.maps_to && typeof it.maps_to === "object" ? it.maps_to : {};
+        return `| ${md(it.publisher, 120)} | ${md(it.name, 120)} | ${md(`${k.kind}:${k.vendor}:${k.product}`, 160)} | ${md(e.reason, 300)} | ${md(e.withdrawn_at, 12)} |`;
+      } catch {
+        return "| (unreadable withdrawal) | | | | |";
+      }
+    });
+    return { headLines, rows };
   }
   headLines.push(`${r.withdrawals.length} withdrawal(s):`, "", "| CVE | Product | Scheme | Status | Scope | Bounds | Reason | Withdrawn on |", "|---|---|---|---|---|---|---|---|");
   const rows = r.withdrawals.map((w) => {
@@ -218,12 +234,12 @@ export function maintainerSummary(repo, { maxBytes = SECTION_MAX, maxFiles = MAX
     "## The maintainer's own files",
     "",
     "A withdrawal in these files takes a published fact out of the feed and holds back boxes that send it again, on the " +
-      "maintainer's word alone. The directory holds withdrawal files only: anything else is rejected. " +
+      "maintainer's word alone. The directories hold withdrawal files only: anything else is rejected. " +
       "Check that you wrote every file below: the author and date shown are what the commit claims, and anyone who " +
       "can write to the submissions branch can claim any name. Files are listed newest first by the branch history.",
     "",
   ].join("\n") + "\n";
-  const tooMany = more ? `**More than ${maxFiles} files are under maintainer/: only the first ${maxFiles} were read here.**\n\n` : "";
+  const tooMany = more ? `**More than ${maxFiles} files are under maintainer/ and identity-maintainer/: only the first ${maxFiles} were read here.**\n\n` : "";
   const budget = maxBytes - NOTICE_ROOM - bytes(intro) - bytes(merges) - bytes(tooMany);
 
   const body = [];
