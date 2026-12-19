@@ -30,10 +30,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator). Bump
-  # GO_VERSION with it to the go line of that commit's go.mod. Set it to a commit of Vedette's main once the feed tool's review, sign
-  # and verify steps are merged there.
-  VEDETTE_FEED_COMMIT: "08d8610102ffdb2514e35e026e59055d7137c613"
+  # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
+  # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
+  # Bump GO_VERSION with it to the go line of that commit's go.mod.
+  # TODO before FEED_DAILY_RELEASE is turned on: set this to the squash-merge commit on Vedette's main of the change that adds the feed
+  # tool's review, sign and verify steps (the value below is a feature-branch commit, which the first step refuses).
+  VEDETTE_FEED_COMMIT: "fd525a04b7bbf84939ab2f7d1244df85cbc84a97"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
@@ -54,9 +56,17 @@ jobs:
       contents: write # commit the released files to main and publish the release
     steps:
       - name: Check the pin
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ! [[ "$VEDETTE_FEED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::VEDETTE_FEED_COMMIT is not a commit"
+            exit 1
+          fi
+          # the pinned commit must be on Vedette's main: main is the same as it or ahead of it
+          status="$(gh api "repos/KNT048/vedette/compare/${VEDETTE_FEED_COMMIT}...main" --jq .status)"
+          if [ "$status" != identical ] && [ "$status" != ahead ]; then
+            echo "::error::VEDETTE_FEED_COMMIT is not a commit of Vedette's main (compare: $status)"
             exit 1
           fi
 
@@ -87,24 +97,10 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: false
 
-      # The tool is built once per pin and kept: a run with the same pin starts in seconds.
-      - name: Restore the tool
-        id: tool
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tool
-          key: vedette-feed-${{ env.VEDETTE_FEED_COMMIT }}-${{ env.GO_VERSION }}
-
+      # The tool is built from source in this job every run (the module verified against the Go checksum database), never restored
+      # from a cache: the binary that gets the signing key is the one this job built. Only data is cached (the state below).
       - name: Build the tool
-        if: steps.tool.outputs.cache-hit != 'true'
         run: GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}"
-
-      - name: Keep the tool
-        if: steps.tool.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tool
-          key: vedette-feed-${{ env.VEDETTE_FEED_COMMIT }}-${{ env.GO_VERSION }}
 
       # The state between runs: the saved bulletin pages and advisories (with their hashes: a document saved before is not fetched
       # or read again), the identity checks' cache, the items reviewed and quarantined, the day's spending and the last run's inputs.
@@ -199,6 +195,7 @@ jobs:
 
       - name: Review
         if: steps.inputs.outputs.changed == 'true'
+        timeout-minutes: 40 # leaves the job time to keep the state; the day's spending is on disk around every call anyway
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
