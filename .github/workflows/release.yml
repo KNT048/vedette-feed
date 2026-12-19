@@ -31,8 +31,9 @@ concurrency:
 
 env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator). Bump
-  # GO_VERSION with it to the go line of that commit's go.mod.
-  VEDETTE_FEED_COMMIT: "08d86101070d6c2d9a5be9e9e8f25fda3c1ac3c4"
+  # GO_VERSION with it to the go line of that commit's go.mod. Set it to a commit of Vedette's main once the feed tool's review, sign
+  # and verify steps are merged there.
+  VEDETTE_FEED_COMMIT: "08d8610102ffdb2514e35e026e59055d7137c613"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
