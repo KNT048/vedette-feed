@@ -35,7 +35,7 @@ env:
   # Bump GO_VERSION with it to the go line of that commit's go.mod.
   # TODO before FEED_DAILY_RELEASE is turned on: set this to the squash-merge commit on Vedette's main of the change that adds the feed
   # tool's review, sign and verify steps (the value below is a feature-branch commit, which the first step refuses).
-  VEDETTE_FEED_COMMIT: "fd525a04b7bbf84939ab2f7d1244df85cbc84a97"
+  VEDETTE_FEED_COMMIT: "855ce539768875a232f8551ade9a7afda6eeb376"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
