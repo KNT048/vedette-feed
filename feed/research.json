@@ -1,7 +1,7 @@
 {
   "schema": "vedette.research.feed.v2",
-  "version": "2026.12.18.1",
-  "published": "2026-12-18T23:52:26Z",
+  "version": "2026.12.20.1",
+  "published": "2026-12-20T21:41:08Z",
   "claims": [
     {
       "cve": "CVE-2020-3992",
@@ -134,7 +134,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -153,7 +153,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -172,7 +172,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -191,7 +191,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -210,7 +210,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -229,7 +229,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-113408",
@@ -248,7 +248,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-08",
       "record_modified": "2026-11-17T16:29:57Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -267,7 +267,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -286,7 +286,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -305,7 +305,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -324,7 +324,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -343,7 +343,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -362,7 +362,7 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
-      "contributors": 1
+      "contributors": 2
     },
     {
       "cve": "CVE-2026-114466",
@@ -381,6 +381,272 @@
       "model": "claude-haiku",
       "researched_at": "2026-12-03",
       "record_modified": "2026-11-17T16:27:56Z",
+      "contributors": 2
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.50",
+      "fixed": "2.50.2",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.51",
+      "fixed": "2.51.3",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.52",
+      "fixed": "2.52.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.53",
+      "fixed": "2.53.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.54",
+      "fixed": "2.54.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.55",
+      "fixed": "2.55.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114467",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.56",
+      "fixed": "2.56.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114467",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:27:45Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.50",
+      "fixed": "2.50.2",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.51",
+      "fixed": "2.51.3",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.52",
+      "fixed": "2.52.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.53",
+      "fixed": "2.53.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.54",
+      "fixed": "2.54.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.55",
+      "fixed": "2.55.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
+      "contributors": 1
+    },
+    {
+      "cve": "CVE-2026-114469",
+      "product": {
+        "cpe": "cpe:2.3:a:git-scm:git"
+      },
+      "scheme": "dotted/1",
+      "status": "affected",
+      "scope": "range",
+      "introduced": "2.56",
+      "fixed": "2.56.1",
+      "last_affected": "",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-114469",
+      "quote": "Upgrade to versions 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1, 2.56.1 or above.",
+      "quote_check": "digest",
+      "model": "claude-sonnet",
+      "researched_at": "2026-12-16",
+      "record_modified": "2026-11-17T16:28:07Z",
       "contributors": 1
     },
     {
