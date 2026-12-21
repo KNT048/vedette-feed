@@ -12,7 +12,7 @@ name: Daily feed release
 #      (poisoning, scams, prompt injection, nonsense) that can only quarantine. Hard cap: US$2 a day, counted from the API's reported
 #      usage; what was not reviewed waits for the next day. A file that would drop an abnormal share of the last release is not
 #      published. Boxes apply the same bound on their side.
-#   5. The release is signed with the feed key, verified as a box verifies it, committed to main and published, then downloaded
+#   5. The release is signed with the feed key, verified as a box verifies it, committed to the feed-releases branch and published, then downloaded
 #      again and verified once more.
 #
 # Security: it runs only on its schedule or by hand, and only from main (no pull_request trigger: nothing a contributor writes runs
@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 170 || 90 }}
     environment: feed-release
     permissions:
-      contents: write # commit the released files to main and publish the release
+      contents: write # push the release commit to the feed-releases branch and publish the release
     steps:
       - name: Check the pin
         env:
@@ -262,7 +262,9 @@ jobs:
           for f in $files; do git add "feed/$f"; done
           git add SUMMARY.md
           git commit --quiet -m "Release the feed $VERSION"
-          git push --quiet origin HEAD:main
+          # main only takes pull requests (its ruleset has no bypass), so the release commit goes to the feed-releases branch, which
+          # this workflow owns: each run builds its commit on main's tip and replaces the branch; every release tag keeps its commit.
+          git push --quiet --force origin HEAD:refs/heads/feed-releases
           assets=()
           for f in $files; do assets+=("../out/$f" "../out/$f.minisig"); done
           gh release create "$VERSION" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
