@@ -1,12 +1,28 @@
 # Releasing the feed
 
-Boxes accept a feed only when its signature verifies with the minisign release keys built into Vedette. The
-signature is made on the maintainer's machine with the Vedette release key, the same key and the same kind of
-statement as Vedette's mitigation packs. The key never goes to GitHub Actions, the relay or this repository.
+The feed is released **once a day by the workflow `.github/workflows/release.yml`**, with no person in the loop. It fetches the
+sources (a document saved before is never fetched or read again), stops early when nothing changed, builds the feeds with
+`cmd/vedette-feed` of a pinned Vedette commit, reviews what boxes submitted (deterministic checks, then one quick trust check per new
+item by `claude-sonnet-5-5` that can only quarantine, at most US$2 a day), signs the files with the **feed key** and publishes them as
+the latest release. Its summary (released files, counts, cost, quarantined items) is the run's summary and `SUMMARY.md`.
+
+- The feed key (minisign key id `BABAD8B26BAF7E07`, public key `RWQHfq9rsti6uiLKrL89aiRgLaj8d0DGZeXcOnGyBdVPQBAt3Ez/ah/p`) signs the
+  feed files only; Vedette builds that trust it accept a feed file signed by it or by a Vedette release key, and never accept it for
+  software. Its secret half is the `FEED_SIGNING_KEY` secret of the `feed-release` environment; the model's key is
+  `ANTHROPIC_API_KEY` there. The job runs only while the repository variable `FEED_DAILY_RELEASE` is `on`.
+- A **withdrawal** (a file in `maintainer/` or `identity-maintainer/` on the submissions branch) is applied only when its SHA-256 is
+  listed in `maintainer-approved.json` on main (`{"<sha256>": "maintainer/<file>.json"}`): whoever can write the submissions branch
+  cannot withdraw a published fact.
+- The **OpenJDK facts** are never built here (openjdk.org allows no automated access): each release carries the signed
+  `openjdk.json` of the release before it. A new one is released by hand (below), and the next daily run carries it on.
+- A file that would take away an abnormal share of the facts of the release before it is not published (the signed one is carried),
+  and boxes hold a release that would close an abnormal share of their open findings at once.
+- **To stop the releases**, set `FEED_DAILY_RELEASE` to anything but `on` (Settings → Secrets and variables → Actions → Variables).
 
 What a box checks, in this order:
 
-1. It downloads `research.json` and `research.json.minisig` from `releases/latest/download/`.
+1. It downloads `research.json` and `research.json.minisig` from `releases/latest/download/` (and each other feed file it reads,
+   with its signature).
 2. It reads `version` from the file and rebuilds the statement:
 
    ```text
@@ -15,13 +31,13 @@ What a box checks, in this order:
    <SHA-256 of the exact bytes of research.json, lower-case hex> research.json
    ```
 
-   (three lines, each ending in a newline; no other document the key signs starts with this header).
-3. It verifies the minisign signature over that statement: prehashed (`ED`) signatures only, by the active or the
-   backup release key; the trusted comment is covered by the signature.
+   (three lines, each ending in a newline; each feed file has a header of its own).
+3. It verifies the minisign signature over that statement: prehashed (`ED`) signatures only, by the feed key or a Vedette release
+   key; the trusted comment is covered by the signature.
 4. It refuses a feed whose version is older than the one it already applied. Versions compare as dotted numbers,
    so use `YYYY.MM.DD.N`, for example `2026.12.01.1`.
 
-## Steps
+## By hand (when the daily workflow is off)
 
 You need minisign 0.12, Node.js 20 or newer, the GitHub CLI and the minisign secret key that signs Vedette
 releases (key id `7B78764E550D48D0`, the key in use, never the offline backup key).

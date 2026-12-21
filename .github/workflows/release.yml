@@ -1,0 +1,262 @@
+name: Daily feed release
+
+# Once a day this workflow builds the feeds from the boxes' submissions and the device makers' public advisories, reviews what changed,
+# signs it with the feed key and publishes it as the latest release, which boxes download (RELEASE.md). No person is in the loop:
+#
+#   1. Every source is fetched; a document saved before is never fetched or read again (the state kept between runs, below).
+#   2. When nothing changed since the last run (the submissions, the maintainer's approved withdrawals, the saved documents and the
+#      latest release are the same) the run ends there: no page is read again and nothing is published.
+#   3. The aggregator (cmd/vedette-feed of the pinned Vedette commit) checks every submitted claim with the box's own rules, reads each
+#      cited page again and checks its quote, and writes the facts files from the saved documents (no model reads them).
+#   4. `vedette-feed review` checks each new item a box submitted, then asks claude-sonnet-5-5 once per item for a quick trust check
+#      (poisoning, scams, prompt injection, nonsense) that can only quarantine. Hard cap: US$2 a day, counted from the API's reported
+#      usage; what was not reviewed waits for the next day. A file that would drop an abnormal share of the last release is not
+#      published. Boxes apply the same bound on their side.
+#   5. The release is signed with the feed key, verified as a box verifies it, committed to main and published, then downloaded
+#      again and verified once more.
+#
+# Security: it runs only on its schedule or by hand, and only from main (no pull_request trigger: nothing a contributor writes runs
+# here); the secrets live in the `feed-release` environment; the job does nothing until the repository variable FEED_DAILY_RELEASE is
+# "on". The submissions branch is read as data only: it has no workflow files and shares no history with main.
+on:
+  schedule:
+    - cron: "41 2 * * *" # once a day, off the hour
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: feed-release
+  cancel-in-progress: false
+
+env:
+  # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
+  # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
+  # Bump GO_VERSION with it to the go line of that commit's go.mod.
+  # TODO before FEED_DAILY_RELEASE is turned on: set this to the squash-merge commit on Vedette's main of the change that adds the feed
+  # tool's review, sign and verify steps (the value below is a feature-branch commit, which the first step refuses).
+  VEDETTE_FEED_COMMIT: "855ce539768875a232f8551ade9a7afda6eeb376"
+  GO_VERSION: "1.26.12"
+  # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
+  # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
+  RELEASE_KEY: "RWTQSA1VTnZ4e4eM2iBmUKE1/t5l9pmrScK2+wR/EohjSfFEZQ8VwT/m"
+  RELEASE_BACKUP_KEY: "RWSuT4atF4nTjejJTNkQcFCkxroGAm0jmVNBd0gvgVoNNpP3n1mSe//r"
+  FEED_KEY: "RWQHfq9rsti6uiLKrL89aiRgLaj8d0DGZeXcOnGyBdVPQBAt3Ez/ah/p"
+  # The most the trust review may spend in a day (UTC), in US dollars; the tool refuses more than 2.
+  REVIEW_CAP_USD: "2"
+  KEV_URL: "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && vars.FEED_DAILY_RELEASE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: feed-release
+    permissions:
+      contents: write # commit the released files to main and publish the release
+    steps:
+      - name: Check the pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VEDETTE_FEED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::VEDETTE_FEED_COMMIT is not a commit"
+            exit 1
+          fi
+          # the pinned commit must be on Vedette's main: main is the same as it or ahead of it
+          status="$(gh api "repos/KNT048/vedette/compare/${VEDETTE_FEED_COMMIT}...main" --jq .status)"
+          if [ "$status" != identical ] && [ "$status" != ahead ]; then
+            echo "::error::VEDETTE_FEED_COMMIT is not a commit of Vedette's main (compare: $status)"
+            exit 1
+          fi
+
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: feed-main
+          persist-credentials: false # the last step authenticates the push; nothing before it has a token on disk
+
+      - name: Check out the submissions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: submissions
+          path: feed-submissions
+          persist-credentials: false
+
+      - name: Refuse links and submodules on the submissions branch
+        working-directory: feed-submissions
+        run: |
+          if git ls-tree -r HEAD | grep -E '^(120000|160000) '; then
+            echo "::error::the submissions branch holds a link or a submodule; nothing is read"
+            exit 1
+          fi
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      # The tool is built from source in this job every run (the module verified against the Go checksum database), never restored
+      # from a cache: the binary that gets the signing key is the one this job built. Only data is cached (the state below).
+      - name: Build the tool
+        run: GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}"
+
+      # The state between runs: the saved bulletin pages and advisories (with their hashes: a document saved before is not fetched
+      # or read again), the identity checks' cache, the items reviewed and quarantined, the day's spending and the last run's inputs.
+      # Each run saves a new copy and starts from the newest one.
+      - name: Restore the state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state
+          key: feed-state-${{ github.run_id }}
+          restore-keys: feed-state-
+
+      - name: Take the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p state base
+          # the latest release must be the newest published version: marking an older one latest would drop what came after it
+          newest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' | sort -V | tail -1)"
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [ -z "$newest" ] || [ "$newest" != "$latest" ]; then
+            echo "::error::the latest release ($latest) is not the newest version ($newest)"
+            exit 1
+          fi
+          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base
+          tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+          echo "BASE_TAG=$latest" >> "$GITHUB_ENV"
+
+      # Only the maintainer's withdrawal files whose SHA-256 is listed in maintainer-approved.json on main are applied: anyone who can
+      # write the submissions branch (the relay) cannot withdraw a published fact.
+      - name: Take the approved withdrawals
+        run: |
+          mkdir -p approved/maintainer approved/identity-maintainer
+          for d in maintainer identity-maintainer; do
+            [ -d "feed-submissions/$d" ] || continue
+            find "feed-submissions/$d" -type f -name '*.json' -print0 | while IFS= read -r -d '' f; do
+              sum="$(sha256sum "$f" | cut -d' ' -f1)"
+              name="${f#feed-submissions/}"
+              if jq -e --arg s "$sum" --arg n "$name" '.[$s] == $n' feed-main/maintainer-approved.json > /dev/null; then
+                mkdir -p "approved/$(dirname "$name")"
+                cp "$f" "approved/$name"
+              else
+                echo "not approved, not applied: $name ($sum)"
+              fi
+            done
+          done
+
+      - name: Fetch the makers' documents
+        run: |
+          mkdir -p state/bulletins state/advisories
+          curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
+          jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
+          # each fetcher reads each source's index and saves only the documents it has not saved before; a failure keeps what was saved
+          tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch failed; the pages saved before are used"
+          tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json || echo "::warning::advisories-fetch failed; the documents saved before are used"
+
+      - name: Stop when nothing changed
+        id: inputs
+        run: |
+          {
+            echo "base $BASE_TAG"
+            echo "tool $VEDETTE_FEED_COMMIT"
+            echo "submissions $(git -C feed-submissions rev-parse HEAD)"
+            (cd approved && find . -type f -print0 | sort -z | xargs -0 -r sha256sum)
+            (cd state && find bulletins advisories -type f ! -name '*.log' -print0 | sort -z | xargs -0 -r sha256sum)
+          } | sha256sum | cut -d' ' -f1 > inputs.sum
+          if [ -f state/last-inputs.sum ] && cmp -s inputs.sum state/last-inputs.sum && [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            echo "Nothing changed since the last run: no page is read again and nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Aggregate
+        if: steps.inputs.outputs.changed == 'true'
+        run: |
+          mkdir -p run feed-submissions/submissions feed-submissions/identity
+          # the aggregator starts from the latest release's files (it counts their versions on and keeps them when its step fails)
+          for f in research.json identity.json bulletins.json advisories.json; do
+            if [ -f "base/$f" ]; then cp "base/$f" "run/$f"; fi
+          done
+          rc=0
+          tool/vedette-feed aggregate \
+            --submissions feed-submissions/submissions --maintainer approved/maintainer \
+            --out run/research.json --summary run/summary.md --report run/report.json \
+            --identity-submissions feed-submissions/identity --identity-maintainer approved/identity-maintainer \
+            --identity-out run/identity.json --identity-summary run/identity-summary.md --identity-known state/identity-known.json \
+            --bulletins-dir state/bulletins --bulletins-out run/bulletins.json --bulletins-summary run/bulletins-summary.md \
+            --advisories-dir state/advisories --advisories-out run/advisories.json --advisories-summary run/advisories-summary.md \
+            --kev kev.json || rc=$?
+          # 4 and 5: the research and identity steps finished, the bulletin or advisory facts did not (the release's files stay)
+          case "$rc" in 0|4|5) ;; *) exit "$rc" ;; esac
+
+      - name: Review
+        if: steps.inputs.outputs.changed == 'true'
+        timeout-minutes: 40 # leaves the job time to keep the state; the day's spending is on disk around every call anyway
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          tool/vedette-feed review --base base --run run --out out --state state --summary review.md \
+            --identity-maintainer approved/identity-maintainer --cap-usd "$REVIEW_CAP_USD"
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+          echo "RELEASE=$(jq -r .release out/plan.json)" >> "$GITHUB_ENV"
+          echo "VERSION=$(jq -r '.version // ""' out/plan.json)" >> "$GITHUB_ENV"
+          cp inputs.sum state/last-inputs.sum
+
+      # The state is kept whatever happens after this point: the reviews were paid for, the documents fetched.
+      - name: Keep the state
+        if: always() && steps.inputs.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state
+          key: feed-state-${{ github.run_id }}
+
+      - name: Sign
+        if: env.RELEASE == 'true'
+        env:
+          VEDETTE_FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+        run: |
+          tool/vedette-feed sign --dir out --pubkey "$FEED_KEY"
+          tool/vedette-feed verify --dir out --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" | tee signed.txt
+
+      - name: Commit and publish
+        if: env.RELEASE == 'true'
+        working-directory: feed-main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::release $VERSION exists already"
+            exit 1
+          fi
+          files="$(jq -r '.files[]' ../out/plan.json)"
+          for f in $files; do cp "../out/$f" "feed/$f"; done
+          { cat ../review.md; echo; for s in summary identity-summary bulletins-summary advisories-summary; do
+              if [ -s "../run/$s.md" ]; then cat "../run/$s.md"; echo; fi
+            done; } | head -c 60000 > SUMMARY.md
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in $files; do git add "feed/$f"; done
+          git add SUMMARY.md
+          git commit --quiet -m "Release the feed $VERSION"
+          git push --quiet origin HEAD:main
+          assets=()
+          for f in $files; do assets+=("../out/$f" "../out/$f.minisig"); done
+          gh release create "$VERSION" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
+            --title "Feed $VERSION" --notes-file ../review.md --latest
+
+      - name: Check what boxes download
+        if: env.RELEASE == 'true'
+        run: |
+          mkdir back
+          for f in $(jq -r '.files[]' out/plan.json); do
+            curl -fsSL --max-time 120 -o "back/$f" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f"
+            curl -fsSL --max-time 120 -o "back/$f.minisig" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f.minisig"
+          done
+          tool/vedette-feed verify --dir back --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" > back.txt
+          diff signed.txt back.txt
+          echo "Published $VERSION; boxes download exactly the signed files." | tee -a "$GITHUB_STEP_SUMMARY"

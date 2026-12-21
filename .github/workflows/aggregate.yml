@@ -8,9 +8,9 @@ name: Aggregate submissions
 # It runs on a schedule and on demand, always from main. A push to submissions cannot start it: that branch shares no
 # history with main and has no workflow files, and a push event runs the workflow of the pushed commit. GitHub turns a
 # schedule off in a public repository after 60 days without activity; turn it on again in the Actions tab.
+# The daily release workflow (release.yml) builds and publishes the feeds on its own; this one runs only by hand now, to propose a feed
+# for a release made on the maintainer's machine.
 on:
-  schedule:
-    - cron: "17 */6 * * *" # every six hours, off the hour
   workflow_dispatch:
 
 permissions:
