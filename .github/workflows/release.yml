@@ -147,14 +147,29 @@ jobs:
             done
           done
 
+      # The fetchers pause a second between requests to a host, so the first run (nothing saved yet) needs more than an hour
+      # for every document. Each has a time budget and saves what it has when it ends; the next step keeps that, so a run
+      # that ends early still moves the saved set forward and the set is complete after a few days. A run is never cut by the
+      # job's own limit before its state is kept.
       - name: Fetch the makers' documents
+        timeout-minutes: 35
         run: |
           mkdir -p state/bulletins state/advisories
           curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
           jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
           # each fetcher reads each source's index and saves only the documents it has not saved before; a failure keeps what was saved
-          tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch failed; the pages saved before are used"
-          tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json || echo "::warning::advisories-fetch failed; the documents saved before are used"
+          # timeout ends a fetcher with a signal it handles: it writes its index of what it saved and exits
+          timeout 6m tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch ended early or failed; the pages saved so far are used"
+          timeout 22m tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json || echo "::warning::advisories-fetch ended early or failed; the documents saved so far are used"
+
+      # Kept right after the fetch, under a key of its own: "Keep the state" below saves under feed-state-<run id> and a cache
+      # key cannot be written twice. The next run starts from the newest copy of either.
+      - name: Keep the fetched documents
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state
+          key: feed-state-fetched-${{ github.run_id }}
 
       - name: Stop when nothing changed
         id: inputs
