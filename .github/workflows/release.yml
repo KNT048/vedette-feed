@@ -383,6 +383,8 @@ jobs:
             exit 1
           fi
           files="$(jq -r '.files[]' ../out/plan.json)"
+          mkdir -p feed # main keeps no feed files: they live in the releases and on feed-releases
+          mkdir -p feed # main keeps no feed files: they live in the releases and on feed-releases
           for f in $files; do cp "../out/$f" "feed/$f"; done
           { cat ../review.md; echo; for s in summary identity-summary bulletins-summary advisories-summary; do
               if [ -s "../run/$s.md" ]; then cat "../run/$s.md"; echo; fi

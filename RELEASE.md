@@ -42,24 +42,24 @@ What a box checks, in this order:
 You need minisign 0.12, Node.js 20 or newer, the GitHub CLI and the minisign secret key that signs Vedette
 releases (key id `7B78764E550D48D0`, the key in use, never the offline backup key).
 
-1. **Open, review and merge** the proposed feed: `gh pr create --base main --head feed-update --title "Update the
-   research feed" --body-file <(git show origin/feed-update:SUMMARY.md)` (or update the open one). Read the summary: new and changed claims, conflicts held
-   back. Open a sample of cited pages, and every page on a domain you do not recognise, and check that the quote is
-   there and says what the claim says.
+1. **Propose and review** the feed: run the aggregate workflow by hand (Actions, "Aggregate submissions", Run
+   workflow), then read the summary on the `feed-update` branch (`git fetch origin feed-update && git show
+   origin/feed-update:SUMMARY.md`): new and changed claims, conflicts held back. Open a sample of cited pages, and every
+   page on a domain you do not recognise, and check that the quote is there and says what the claim says. `main` holds
+   no feed files, so nothing is merged.
 
-2. **Take the merged file** and its version:
+2. **Take the proposed file** and its version:
 
    ```sh
-   git switch main && git pull --ff-only
-   v="$(node -p 'JSON.parse(require("fs").readFileSync("feed/research.json", "utf8")).version')"
+   work="$(mktemp -d)"
+   git show origin/feed-update:feed/research.json > "$work/research.json"
+   v="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$work/research.json")"
    gh release view --json tagName --jq .tagName   # the last release: $v must be newer
    ```
 
 3. **Build the statement** (this signs nothing):
 
    ```sh
-   work="$(mktemp -d)"
-   cp feed/research.json "$work/research.json"
    node scripts/statement.mjs "$work/research.json" > "$work/research.statement"
    cat "$work/research.statement"
    ```
@@ -121,7 +121,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/
 
 ## Releasing the identity feed
 
-The identity feed is `feed/identity.json`, proposed by the same workflow and the same `feed-update` pull request as the
+The identity feed is `identity.json`, proposed by the same workflow on the same `feed-update` branch as the
 research feed. It is signed with the same key, over a statement of the same form with its own header:
 
 ```text
@@ -135,8 +135,8 @@ the product key says it is, and no word may look like a person, a company of the
 step 2, for the identity file:
 
 ```sh
-v="$(node -p 'JSON.parse(require("fs").readFileSync("feed/identity.json", "utf8")).version')"
-cp feed/identity.json "$work/identity.json"
+git show origin/feed-update:feed/identity.json > "$work/identity.json"
+v="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$work/identity.json")"
 node scripts/statement.mjs "$work/identity.json" > "$work/identity.statement"
 cat "$work/identity.statement"      # the first line must be: vedette identity feed v1
 

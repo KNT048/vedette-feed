@@ -14,21 +14,20 @@ could not settle is not sent.
    claims, each what one public page states about one CVE and one product, with a verbatim quote.
 2. The relay validates every claim with the same rules as the box, keeps only the known fields and writes the
    accepted ones as one JSON file to the `submissions` branch of this repository.
-3. The **aggregate** workflow (`.github/workflows/aggregate.yml`) runs on a schedule (every six hours) and on
-   demand, and reads everything on `submissions` each time. It re-fetches
-   every cited page, checks the quote again, groups claims that agree and pushes the proposed `feed/research.json`
-   with a summary of changes and held-back conflicts (`SUMMARY.md`) to the `feed-update` branch. A push to
-   `submissions` does not start it (that branch holds no workflows). GitHub turns the schedule off after 60 days
-   without activity in the repository; turn it on again in the Actions tab.
-4. A maintainer opens a pull request from `feed-update`, reviews and merges it, then signs `research.json` with the Vedette release key on
-   their own machine and publishes it as a release asset (see [RELEASE.md](RELEASE.md)). The signing key never
-   reaches the relay or GitHub Actions.
-5. Boxes download `releases/latest/download/research.json` and `research.json.minisig`, verify the signature with
-   the release keys built into Vedette, and only then read the feed.
+3. The **daily release** workflow (`.github/workflows/release.yml`) runs once a day and reads everything on
+   `submissions`. It fetches the device makers' public advisories (one job per site, side by side), re-fetches every
+   cited page and checks the quote again, groups claims that agree, reviews what changed, signs the feed files with the
+   feed key (which signs feed files only, never software) and publishes them as the latest release. The release commit
+   goes to the `feed-releases` branch; `main` holds no feed files. GitHub turns the schedule off after 60 days without
+   activity in the repository; turn it on again in the Actions tab.
+4. Boxes download the files from `releases/latest/download/` with their `.minisig` signatures, verify each with the
+   keys built into Vedette (the feed key or a Vedette release key), and only then read them.
+5. A release by hand, signed with the Vedette release key on the maintainer's machine, stays possible: see
+   [RELEASE.md](RELEASE.md).
 
 ## OpenJDK advisory facts
 
-`feed/openjdk.json` (schema `vedette.openjdk.v1`) carries the facts of the OpenJDK Vulnerability Group's advisories
+`openjdk.json` in each release (schema `vedette.openjdk.v1`) carries the facts of the OpenJDK Vulnerability Group's advisories
 (<https://openjdk.org/groups/vulnerability/advisories/>): for each advisory its date and the newest affected release of each
 release train it names, and for each CVE the trains it affects. Vedette reads them for vendors' builds of OpenJDK other than
 Oracle's own, which Oracle's statements do not cover: Eclipse Temurin, Azul Zulu, Microsoft, Liberica, IBM Semeru and Red Hat's build
@@ -189,12 +188,13 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 | `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| `feed/research.json` | The current feed (schema `vedette.research.feed.v2`) |
-| `feed/identity.json`, `feed/identity-known.json` | The identity feed (schema `vedette.identity.feed.v1`) and the aggregator's cache of its public-data checks |
-| `feed/openjdk.json` | The OpenJDK advisory facts (schema `vedette.openjdk.v1`), signed with a statement of their own |
+| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) |
+| `feed-releases` branch | The commit each daily release points at: the released files under `feed/` and the review summary |
+| `testdata/research-feed.json` | A released research feed, for the statement script's test |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
-| `.github/workflows/aggregate.yml` | Turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
+| `.github/workflows/release.yml` | The daily release: fetch, aggregate, review, sign, publish, check what boxes download |
+| `.github/workflows/aggregate.yml` | By hand only: turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
@@ -276,7 +276,7 @@ written, normalisation and GitHub failures.
 
 ## Licence
 
-The feed data (`feed/`, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
+The feed data (the release files, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
 under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
 conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
 address accompanies it, included as a citation; the page's own terms still apply to it.
