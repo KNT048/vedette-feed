@@ -50,7 +50,8 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main' && vars.FEED_DAILY_RELEASE == 'on'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # a run started by hand (the first one, with nothing saved yet) gets time to fetch every document; the daily one stays short
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 170 || 90 }}
     environment: feed-release
     permissions:
       contents: write # commit the released files to main and publish the release
@@ -152,7 +153,10 @@ jobs:
       # that ends early still moves the saved set forward and the set is complete after a few days. A run is never cut by the
       # job's own limit before its state is kept.
       - name: Fetch the makers' documents
-        timeout-minutes: 35
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 85 || 35 }}
+        env:
+          ADV_BUDGET: ${{ github.event_name == 'workflow_dispatch' && '75m' || '22m' }}
+          ADV_MAX_DOCS: ${{ github.event_name == 'workflow_dispatch' && '5000' || '500' }}
         run: |
           mkdir -p state/bulletins state/advisories
           curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
@@ -160,7 +164,7 @@ jobs:
           # each fetcher reads each source's index and saves only the documents it has not saved before; a failure keeps what was saved
           # timeout ends a fetcher with a signal it handles: it writes its index of what it saved and exits
           timeout 6m tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch ended early or failed; the pages saved so far are used"
-          timeout 22m tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json || echo "::warning::advisories-fetch ended early or failed; the documents saved so far are used"
+          timeout "$ADV_BUDGET" tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json --max-docs "$ADV_MAX_DOCS" || echo "::warning::advisories-fetch ended early or failed; the documents saved so far are used"
 
       # Kept right after the fetch, under a key of its own: "Keep the state" below saves under feed-state-<run id> and a cache
       # key cannot be written twice. The next run starts from the newest copy of either.
