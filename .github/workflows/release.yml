@@ -3,7 +3,8 @@ name: Daily feed release
 # Once a day this workflow builds the feeds from the boxes' submissions and the device makers' public advisories, reviews what changed,
 # signs it with the feed key and publishes it as the latest release, which boxes download (RELEASE.md). No person is in the loop:
 #
-#   1. Every source is fetched; a document saved before is never fetched or read again (the state kept between runs, below).
+#   1. Every source is fetched, one job per host side by side; a document saved before is never fetched or read again (the state
+#      kept between runs, below). A run started by hand with dry_run does every step but publish.
 #   2. When nothing changed since the last run (the submissions, the maintainer's approved withdrawals, the saved documents and the
 #      latest release are the same) the run ends there: no page is read again and nothing is published.
 #   3. The aggregator (cmd/vedette-feed of the pinned Vedette commit) checks every submitted claim with the box's own rules, reads each
@@ -22,6 +23,11 @@ on:
   schedule:
     - cron: "41 2 * * *" # once a day, off the hour
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Do every step but publish (runs even while FEED_DAILY_RELEASE is off)"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -33,9 +39,7 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
   # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
   # Bump GO_VERSION with it to the go line of that commit's go.mod.
-  # TODO before FEED_DAILY_RELEASE is turned on: set this to the squash-merge commit on Vedette's main of the change that adds the feed
-  # tool's review, sign and verify steps (the value below is a feature-branch commit, which the first step refuses).
-  VEDETTE_FEED_COMMIT: "c3623216b8b36c0078a49c00b1021c4b18b853d0"
+  VEDETTE_FEED_COMMIT: "e4e7b0910fc1fece2d8f73b3040f8d83e5f6e35b"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
@@ -47,18 +51,21 @@ env:
   KEV_URL: "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
 
 jobs:
-  release:
-    if: github.ref == 'refs/heads/main' && vars.FEED_DAILY_RELEASE == 'on'
+  # Everything that can stop the run is checked first, in seconds, before an hour of fetching: the pin, the secrets and the branch
+  # the release commit goes to.
+  preflight:
+    if: github.ref == 'refs/heads/main' && (vars.FEED_DAILY_RELEASE == 'on' || inputs.dry_run)
     runs-on: ubuntu-24.04
-    # a run started by hand (the first one, with nothing saved yet) gets time to fetch every document; the daily one stays short
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 170 || 90 }}
+    timeout-minutes: 5
     environment: feed-release
     permissions:
-      contents: write # push the release commit to the feed-releases branch and publish the release
+      contents: read
     steps:
-      - name: Check the pin
+      - name: Check the pin, the secrets and the release branch
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY != '' }}
+          HAS_MODEL_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
           if ! [[ "$VEDETTE_FEED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::VEDETTE_FEED_COMMIT is not a commit"
@@ -70,7 +77,120 @@ jobs:
             echo "::error::VEDETTE_FEED_COMMIT is not a commit of Vedette's main (compare: $status)"
             exit 1
           fi
+          [ "$HAS_SIGNING_KEY" = true ] || { echo "::error::the feed-release environment has no FEED_SIGNING_KEY"; exit 1; }
+          [ "$HAS_MODEL_KEY" = true ] || { echo "::error::the feed-release environment has no ANTHROPIC_API_KEY"; exit 1; }
+          # the release commit is pushed to feed-releases: no rule may require a pull request or forbid the replacing push there
+          rules="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/feed-releases" --jq '[.[].type] | join(",")')"
+          if [ -n "$rules" ]; then
+            echo "::error::rules apply to the feed-releases branch ($rules): the release commit could not be pushed"
+            exit 1
+          fi
 
+  # One job per host, side by side: the fetchers pause a second between requests to a host, so the run takes as long as the
+  # largest source rather than the sum of all. No secret reaches these jobs. Each starts from the saved state, fetches its own
+  # sources only and hands over its own directory; a job that fails or runs out of time hands over what it saved.
+  fetch:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 40 }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: bulletins, kind: bulletins }
+          - { name: exploits, kind: exploits }
+          - { name: siemens, kind: advisories, sources: siemens-csaf }
+          - { name: cisa, kind: advisories, sources: cisa-csaf-ot cisa-csaf-it } # one host
+          - { name: schneider, kind: advisories, sources: schneider-csaf }
+          - { name: abb, kind: advisories, sources: abb-csaf }
+          - { name: sick, kind: advisories, sources: sick-csaf }
+          - { name: paloalto, kind: advisories, sources: paloalto-csaf }
+          - { name: trendmicro, kind: advisories, sources: trendmicro-csaf }
+          - { name: hpe, kind: advisories, sources: hpe-bulletins }
+    steps:
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Build the tool
+        run: GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}"
+
+      - name: Restore the state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state
+          key: feed-state-${{ github.run_id }}
+          restore-keys: feed-state-
+
+      # A run started by hand (the first one, with nothing saved yet) gets the time to fetch every document; the daily one fetches
+      # what is new and, while the saved set is still filling, at most 500 documents a source.
+      - name: Fetch
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 82 || 32 }}
+        env:
+          KIND: ${{ matrix.kind }}
+          SOURCES: ${{ matrix.sources }}
+          BUDGET_SECS: ${{ github.event_name == 'workflow_dispatch' && 4800 || 1800 }}
+          MAX_DOCS: ${{ github.event_name == 'workflow_dispatch' && '5000' || '500' }}
+        run: |
+          mkdir -p state/bulletins state/advisories
+          curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
+          jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
+          # one deadline for the whole job (two sources on one host share it); timeout ends a fetcher with a signal it handles:
+          # it writes its index of what it saved and exits
+          deadline=$(( $(date +%s) + BUDGET_SECS ))
+          left() { echo $(( deadline - $(date +%s) )); }
+          case "$KIND" in
+            bulletins)
+              timeout "$(left)" tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch ended early or failed; the pages saved so far are kept" ;;
+            exploits)
+              # a run without --source fetches the public proof-of-concept index first; one document a source keeps it short,
+              # and only the index is handed over (the per-source jobs own their directories)
+              timeout 600 tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json --max-docs 1 || echo "::warning::the exploit index was not fetched; the copy saved before is kept" ;;
+            advisories)
+              for s in $SOURCES; do
+                if [ "$(left)" -le 60 ]; then echo "::warning::$s: no time left this run"; continue; fi
+                timeout "$(left)" tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json --max-docs "$MAX_DOCS" --source "$s" || echo "::warning::$s ended early or failed; the documents saved so far are kept"
+              done ;;
+          esac
+
+      - name: Pack what this job owns
+        if: always()
+        env:
+          KIND: ${{ matrix.kind }}
+          SOURCES: ${{ matrix.sources }}
+          NAME: ${{ matrix.name }}
+        run: |
+          case "$KIND" in
+            bulletins) paths=(state/bulletins) ;;
+            exploits) paths=(state/advisories/poc-in-github.tar.gz) ;;
+            advisories) paths=(); for s in $SOURCES; do paths+=("state/advisories/$s"); done ;;
+          esac
+          existing=()
+          for x in "${paths[@]}"; do [ -e "$x" ] && existing+=("$x"); done
+          if [ ${#existing[@]} -gt 0 ]; then tar -czf "fetched-$NAME.tgz" "${existing[@]}"; fi
+
+      - name: Hand over what was fetched
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fetched-${{ matrix.name }}
+          path: fetched-${{ matrix.name }}.tgz
+          retention-days: 3
+          if-no-files-found: warn
+
+  release:
+    needs: [preflight, fetch]
+    # runs when a fetch job failed too: the documents saved before stand in for what that job did not fetch
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: feed-release
+    permissions:
+      contents: write # push the release commit to the feed-releases branch and publish the release
+    steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,28 +268,33 @@ jobs:
             done
           done
 
-      # The fetchers pause a second between requests to a host, so the first run (nothing saved yet) needs more than an hour
-      # for every document. Each has a time budget and saves what it has when it ends; the next step keeps that, so a run
-      # that ends early still moves the saved set forward and the set is complete after a few days. A run is never cut by the
-      # job's own limit before its state is kept.
-      - name: Fetch the makers' documents
-        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 85 || 35 }}
-        env:
-          ADV_BUDGET: ${{ github.event_name == 'workflow_dispatch' && '75m' || '22m' }}
-          ADV_MAX_DOCS: ${{ github.event_name == 'workflow_dispatch' && '5000' || '500' }}
+      - name: Take the fetched documents
+        continue-on-error: true # no fetch job handed anything over: the saved documents stand in
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fetched-*
+          path: fetched
+          merge-multiple: true
+
+      - name: Merge the fetched documents into the state
         run: |
           mkdir -p state/bulletins state/advisories
           curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
           jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
-          # each fetcher reads each source's index and saves only the documents it has not saved before; a failure keeps what was saved
-          # timeout ends a fetcher with a signal it handles: it writes its index of what it saved and exits
-          timeout 6m tool/vedette-feed bulletins-fetch --dir state/bulletins || echo "::warning::bulletins-fetch ended early or failed; the pages saved so far are used"
-          timeout "$ADV_BUDGET" tool/vedette-feed advisories-fetch --dir state/advisories --kev kev.json --max-docs "$ADV_MAX_DOCS" || echo "::warning::advisories-fetch ended early or failed; the documents saved so far are used"
+          shopt -s nullglob
+          for t in fetched/fetched-*.tgz; do
+            # each archive holds paths under state/ only (refused otherwise); a job's own directory replaces the saved one
+            if tar -tzf "$t" | grep -vqE '^state/(bulletins|advisories)(/|$)'; then
+              echo "::error::$t holds a path outside state/bulletins and state/advisories"
+              exit 1
+            fi
+            tar -xzf "$t" --no-same-owner --no-same-permissions
+            echo "merged $t"
+          done
 
       # Kept right after the fetch, under a key of its own: "Keep the state" below saves under feed-state-<run id> and a cache
       # key cannot be written twice. The next run starts from the newest copy of either.
       - name: Keep the fetched documents
-        if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: state
@@ -241,8 +366,14 @@ jobs:
           tool/vedette-feed sign --dir out --pubkey "$FEED_KEY"
           tool/vedette-feed verify --dir out --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" | tee signed.txt
 
+      - name: Say what a dry run would publish
+        if: env.RELEASE == 'true' && inputs.dry_run
+        run: |
+          echo "Dry run: $VERSION is signed and verified; nothing is pushed or published." | tee -a "$GITHUB_STEP_SUMMARY"
+          cat signed.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Commit and publish
-        if: env.RELEASE == 'true'
+        if: env.RELEASE == 'true' && !inputs.dry_run
         working-directory: feed-main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,7 +402,7 @@ jobs:
             --title "Feed $VERSION" --notes-file ../review.md --latest
 
       - name: Check what boxes download
-        if: env.RELEASE == 'true'
+        if: env.RELEASE == 'true' && !inputs.dry_run
         run: |
           mkdir back
           for f in $(jq -r '.files[]' out/plan.json); do
