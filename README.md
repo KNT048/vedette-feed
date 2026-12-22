@@ -18,7 +18,9 @@ could not settle is not sent.
    `submissions`. It fetches the device makers' public advisories (one job per site, side by side), re-fetches every
    cited page and checks the quote again, groups claims that agree, reviews what changed, signs the feed files with the
    feed key (which signs feed files only, never software) and publishes them as the latest release. The release commit
-   goes to the `feed-releases` branch; `main` holds no feed files. GitHub turns the schedule off after 60 days without
+   goes to the `feed-releases` branch; `main` holds no feed files. The same run builds the CVE pack (below). GitHub starts
+   scheduled runs late and drops some, so the workflow has four slots a day and the first that runs makes the day's release.
+   GitHub turns the schedule off after 60 days without
    activity in the repository; turn it on again in the Actions tab.
 4. Boxes download the files from `releases/latest/download/` with their `.minisig` signatures, verify each with the
    keys built into Vedette (the feed key or a Vedette release key), and only then read them.
@@ -43,6 +45,23 @@ Enterprise Linux's `java-17-openjdk`) keep their distribution's data.
   (beginning `vedette openjdk facts v1`, then its version and SHA-256), so it is never taken for the research feed. A box downloads
   it only while one of its devices runs Java, verifies the signature before reading it, and refuses a version older than the one it
   applied.
+
+## The CVE pack
+
+A new Vedette box needs NVD's and the CVE Program's records of the last ten years before it can check a device. Each release
+offers them ready to load, so a box does not spend its first quarter of an hour reading them from their sources:
+
+- `cve-pack.json` (schema `vedette.cvepack.v1`) and its `.minisig` are in every release. The manifest names the release that
+  holds the two parts (`tag`), their sizes, record counts and SHA-256, and the times the data is complete up to.
+- `cve-pack-recent-<version>.jsonl.xz` holds the CVEs published in the last 12 months and those on CISA's list of exploited
+  vulnerabilities; `cve-pack-older-<version>.jsonl.xz` the rest of the last ten years. Together they are about 114 MB, so they are
+  assets of the release and never in a commit.
+- They are built every day from public files only: NVD's data as `fkie-cad/nvd-json-data-feeds` copies it, the CVE Program's daily
+  archive and CISA's list. The copy is used only when its checksum, count and times are right and it agrees with NVD's own API on the
+  records of CISA's list and on a random sample of older ones; a pack that lost an abnormal share of the one before is not published.
+- When a day's pack fails, the release carries the manifest of the pack before, unchanged: its `tag` still names the release that
+  holds the parts. Boxes do not use a pack older than 14 days, and pull from the sources themselves when there is none.
+- Its records are **not** CC0: see [Licence](#licence).
 
 ## The data contract
 
@@ -188,12 +207,14 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 | `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) |
+| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
 | `feed-releases` branch | The commit each daily release points at: the released files under `feed/` and the review summary |
 | `testdata/research-feed.json` | A released research feed, for the statement script's test |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
-| `.github/workflows/release.yml` | The daily release: fetch, aggregate, review, sign, publish, check what boxes download |
+| `scripts/publish-release.mjs` | Publishes the day's release; without the new CVE pack when its parts cannot be uploaded |
+| `NOTICE-CVE-PACK.txt` | The terms of the records in the CVE pack; published beside it |
+| `.github/workflows/release.yml` | The daily release: fetch, build the CVE pack, aggregate, review, sign, publish, check what boxes download |
 | `.github/workflows/aggregate.yml` | By hand only: turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
 | `.github/workflows/test.yml` | Relay tests and the shared vectors |
 
@@ -266,7 +287,7 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
 
 ```sh
 cd relay && node --test
-node --test scripts/maintainer-summary.test.mjs   # from the repository root
+node --test scripts/maintainer-summary.test.mjs scripts/publish-release.test.mjs   # from the repository root
 ```
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared
@@ -276,9 +297,14 @@ written, normalisation and GitHub failures.
 
 ## Licence
 
-The feed data (the release files, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
+The feed data (the release files except the CVE pack, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
 under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
 conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
 address accompanies it, included as a citation; the page's own terms still apply to it.
+
+The **CVE pack** (`cve-pack.json` and its parts) is not under CC0. Its records are NVD's, which are in the public domain, and the CVE
+Program's: CVE records © The MITRE Corporation, used under the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse).
+Whoever passes the pack on must keep that copyright notice and licence, which [NOTICE-CVE-PACK.txt](NOTICE-CVE-PACK.txt) holds.
+This product uses the NVD API but is not endorsed or certified by the NVD.
 
 The code (`relay/`, `scripts/`, `.github/`) is licensed under the [Apache License 2.0](LICENSE), as Vedette is.

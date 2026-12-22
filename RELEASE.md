@@ -1,7 +1,7 @@
 # Releasing the feed
 
 The feed is released **once a day by the workflow `.github/workflows/release.yml`**, with no person in the loop. It fetches the
-sources (a document saved before is never fetched or read again), stops early when nothing changed, builds the feeds with
+sources (a document saved before is never fetched or read again), reads no page again when nothing changed, builds the feeds with
 `cmd/vedette-feed` of a pinned Vedette commit, reviews what boxes submitted (deterministic checks, then one quick trust check per new
 item by `claude-sonnet-5-5` that can only quarantine, at most US$2 a day), signs the files with the **feed key** and publishes them as
 the latest release. Its summary (released files, counts, cost, quarantined items) is the run's summary and `SUMMARY.md`.
@@ -17,6 +17,19 @@ the latest release. Its summary (released files, counts, cost, quarantined items
   `openjdk.json` of the release before it. A new one is released by hand (below), and the next daily run carries it on.
 - A file that would take away an abnormal share of the facts of the release before it is not published (the signed one is carried),
   and boxes hold a release that would close an abnormal share of their open findings at once.
+- The **CVE pack** is built every day by a job of its own that has no secret (`vedette-feed pack-build`; README, "The CVE pack"),
+  so there is a release every day even when no feed file changed: `research.json` then has a new version and the same claims, and the
+  release's tag is that version, which is the pack's too. The two parts (about 114 MB) are assets of the release and in no commit.
+- **When the pack fails** (a source is down, NVD's copy does not agree with NVD, too many records are gone, an upload breaks), the
+  run is marked failed but the release goes out with the `cve-pack.json` and signature of the release before, unchanged. The next
+  slot of the day tries again. A pack is refused beside the one before when either source has over 1% fewer records in all, a part has
+  over 5% fewer of a source or over 10% less JSON, or its data is older. When the loss is right (a source withdrew records), run the
+  workflow by hand with `accept_pack_loss`.
+- **Never remove `cve-pack.json` from the latest release**, and keep the parts of every release of the last 14 days, and of the one
+  the latest manifest names: boxes accept a pack that old. The parts of a year are about 42 GB; those of releases older than 30 days
+  are of no use to any box and may be deleted (only the `cve-pack-*.jsonl.xz` assets, never a release or its feed files).
+- **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
+  day's release; a later one ends in its first job when the latest release holds a pack of the day.
 - **To stop the releases**, set `FEED_DAILY_RELEASE` to anything but `on` (Settings → Secrets and variables → Actions → Variables).
 
 What a box checks, in this order:
@@ -95,6 +108,10 @@ releases (key id `7B78764E550D48D0`, the key in use, never the offline backup ke
    ```
 
    The hash must be the one on the third line of the statement. Then delete `$work`.
+
+A release by hand must also carry `cve-pack.json` and `cve-pack.json.minisig` of the release before it, as they are, beside the other
+feed files (`gh release download <tag> -p 'cve-pack.json*'`), or new boxes find no pack in the latest release; the parts stay where
+they are.
 
 Never replace the assets of a published release: publish a new version instead. A pre-release or a draft is not
 "latest", so boxes ignore it until it is published as the latest release.
