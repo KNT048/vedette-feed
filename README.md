@@ -213,6 +213,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `scripts/publish-release.mjs` | Publishes the day's release; without the new CVE pack when its parts cannot be uploaded |
+| `scripts/prune-pack-parts.mjs` | Deletes the CVE pack's data parts from releases older than 30 days |
 | `NOTICE-CVE-PACK.txt` | The terms of the records in the CVE pack; published beside it |
 | `.github/workflows/release.yml` | The daily release: fetch, build the CVE pack, aggregate, review, sign, publish, check what boxes download |
 | `.github/workflows/aggregate.yml` | By hand only: turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
@@ -287,7 +288,7 @@ curl -sS -X POST -H 'Content-Type: application/json' --data @submission.json htt
 
 ```sh
 cd relay && node --test
-node --test scripts/maintainer-summary.test.mjs scripts/publish-release.test.mjs   # from the repository root
+node --test scripts/maintainer-summary.test.mjs scripts/publish-release.test.mjs scripts/prune-pack-parts.test.mjs   # from the repository root
 ```
 
 The tests call the Worker's exported `fetch` with a fake KV namespace and a fake GitHub. They cover the shared

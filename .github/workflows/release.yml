@@ -232,8 +232,10 @@ jobs:
           code="$(curl -sSL --retry 3 --max-time 60 -o previous/cve-pack.json -w '%{http_code}' "$url")"
           case "$code" in
             200)
-              curl -fsSL --retry 3 --max-time 60 -o previous/cve-pack.json.minisig "$url.minisig"
-              tool/vedette-feed verify --dir previous --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" ;;
+              sig="$(curl -sSL --retry 3 --max-time 60 -o previous/cve-pack.json.minisig -w '%{http_code}' "$url.minisig")"
+              case "$sig" in 200) ;; 404) rm previous/cve-pack.json.minisig ;; *) echo "::error::the CVE pack's signature answered $sig"; exit 1 ;; esac
+              # one that is not signed, is damaged or is of a later format counts as none, with a warning: a new one is built
+              tool/vedette-feed verify --drop-bad-pack --dir previous --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" ;;
             404) rm previous/cve-pack.json; echo "::warning::the latest release has no CVE pack to compare the new one with" ;;
             *) echo "::error::the latest release's CVE pack answered $code"; exit 1 ;;
           esac
@@ -324,7 +326,9 @@ jobs:
           fi
           # the feed files and signatures; not the parts of a CVE pack, over 100 MB
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern '*.json' --pattern '*.json.minisig'
-          tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+          # a published CVE pack that does not verify is dropped with a warning, so it never holds back the other files; a feed file that
+          # does not verify stops the run. What this run publishes is verified without that option.
+          tool/vedette-feed verify --drop-bad-pack --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
           echo "BASE_TAG=$latest" >> "$GITHUB_ENV"
 
       # Only the maintainer's withdrawal files whose SHA-256 is listed in maintainer-approved.json on main are applied: anyone who can
@@ -522,3 +526,17 @@ jobs:
           tool/vedette-feed verify --dir back --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" > back.txt
           diff signed.txt back.txt
           echo "Published $VERSION; boxes download exactly the signed files." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The parts of old CVE packs take about 145 MB a day. The release is out by now, and nothing here can fail it.
+      - name: Delete the CVE pack parts of releases older than 30 days
+        if: env.RELEASE == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -o pipefail
+          args=(--apply)
+          if [ "$DRY_RUN" = true ]; then args=(); fi # lists them only
+          node feed-main/scripts/prune-pack-parts.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -25,9 +25,15 @@ the latest release. Its summary (released files, counts, cost, quarantined items
   slot of the day tries again. A pack is refused beside the one before when either source has over 1% fewer records in all, a part has
   over 5% fewer of a source or over 10% less JSON, or its data is older. When the loss is right (a source withdrew records), run the
   workflow by hand with `accept_pack_loss`.
-- **Never remove `cve-pack.json` from the latest release**, and keep the parts of every release of the last 14 days, and of the one
-  the latest manifest names: boxes accept a pack that old. The parts of a year are about 53 GB; those of releases older than 30 days
-  are of no use to any box and may be deleted (only the `cve-pack-*.jsonl.xz` assets, never a release or its feed files).
+- **A published pack that does not verify** (not signed, damaged, of a later format) counts as no pack: the run warns, builds a new one
+  with nothing to compare it with, and releases the other feed files as always. What the run itself publishes is verified strictly.
+- **Old parts are deleted.** The last step of a release deletes the two data parts (`cve-pack-*.jsonl.xz`) of releases published more
+  than 30 days ago, at most 20 files a run; a year of them would be about 53 GB, 30 days are about 4 GB. Manifests, signatures, feed
+  files and releases are never deleted. The parts of the latest release stay, and so do those of every release that the latest manifest
+  or a manifest of the last 30 days names; if one of those manifests cannot be read, nothing is deleted. The step cannot fail the
+  release. A `dry_run` lists what would go; so does `GITHUB_REPOSITORY=KNT048/vedette-feed node scripts/prune-pack-parts.mjs`, which
+  deletes only with `--apply`.
+- **Never remove `cve-pack.json` from the latest release**: new boxes read it there.
 - **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
   day's release; a later one ends in its first job when the latest release holds a pack of the day.
 - **To stop the releases**, set `FEED_DAILY_RELEASE` to anything but `on` (Settings → Secrets and variables → Actions → Variables).
@@ -113,7 +119,7 @@ A release by hand must also carry `cve-pack.json` and `cve-pack.json.minisig` of
 feed files (`gh release download <tag> -p 'cve-pack.json*'`), or new boxes find no pack in the latest release; the parts stay where
 they are.
 
-Never replace the assets of a published release: publish a new version instead. A pre-release or a draft is not
+Never replace the assets of a published release: publish a new version instead (only the old pack parts above are ever deleted). A pre-release or a draft is not
 "latest", so boxes ignore it until it is published as the latest release.
 
 ## Deploying the relay route for identities
