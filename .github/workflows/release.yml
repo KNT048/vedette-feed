@@ -206,7 +206,7 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
-  # The CVE pack: NVD's and the CVE Program's records of the last ten years, from their public files (about 800 MB downloaded, 114 MB
+  # The CVE pack: NVD's and the CVE Program's records of the last ten years, from their public files (about 800 MB downloaded, 145 MB
   # built). No secret reaches this job; the release job checks what it hands over, gives it the release's version and signs it.
   pack:
     needs: preflight

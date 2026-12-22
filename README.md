@@ -54,7 +54,7 @@ offers them ready to load, so a box does not spend its first quarter of an hour 
 - `cve-pack.json` (schema `vedette.cvepack.v1`) and its `.minisig` are in every release. The manifest names the release that
   holds the two parts (`tag`), their sizes, record counts and SHA-256, and the times the data is complete up to.
 - `cve-pack-recent-<version>.jsonl.xz` holds the CVEs published in the last 12 months and those on CISA's list of exploited
-  vulnerabilities; `cve-pack-older-<version>.jsonl.xz` the rest of the last ten years. Together they are about 114 MB, so they are
+  vulnerabilities; `cve-pack-older-<version>.jsonl.xz` the rest of the last ten years. Together they are about 145 MB, so they are
   assets of the release and never in a commit.
 - They are built every day from public files only: NVD's data as `fkie-cad/nvd-json-data-feeds` copies it, the CVE Program's daily
   archive and CISA's list. The copy is used only when its checksum, count and times are right and it agrees with NVD's own API on the

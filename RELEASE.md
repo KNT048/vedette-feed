@@ -19,14 +19,14 @@ the latest release. Its summary (released files, counts, cost, quarantined items
   and boxes hold a release that would close an abnormal share of their open findings at once.
 - The **CVE pack** is built every day by a job of its own that has no secret (`vedette-feed pack-build`; README, "The CVE pack"),
   so there is a release every day even when no feed file changed: `research.json` then has a new version and the same claims, and the
-  release's tag is that version, which is the pack's too. The two parts (about 114 MB) are assets of the release and in no commit.
+  release's tag is that version, which is the pack's too. The two parts (about 145 MB) are assets of the release and in no commit.
 - **When the pack fails** (a source is down, NVD's copy does not agree with NVD, too many records are gone, an upload breaks), the
   run is marked failed but the release goes out with the `cve-pack.json` and signature of the release before, unchanged. The next
   slot of the day tries again. A pack is refused beside the one before when either source has over 1% fewer records in all, a part has
   over 5% fewer of a source or over 10% less JSON, or its data is older. When the loss is right (a source withdrew records), run the
   workflow by hand with `accept_pack_loss`.
 - **Never remove `cve-pack.json` from the latest release**, and keep the parts of every release of the last 14 days, and of the one
-  the latest manifest names: boxes accept a pack that old. The parts of a year are about 42 GB; those of releases older than 30 days
+  the latest manifest names: boxes accept a pack that old. The parts of a year are about 53 GB; those of releases older than 30 days
   are of no use to any box and may be deleted (only the `cve-pack-*.jsonl.xz` assets, never a release or its feed files).
 - **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
   day's release; a later one ends in its first job when the latest release holds a pack of the day.
