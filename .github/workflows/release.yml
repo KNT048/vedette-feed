@@ -5,27 +5,38 @@ name: Daily feed release
 #
 #   1. Every source is fetched, one job per host side by side; a document saved before is never fetched or read again (the state
 #      kept between runs, below). A run started by hand with dry_run does every step but publish.
+#      Beside them a job builds the CVE pack a new box starts with (`vedette-feed pack-build`), with no secret.
 #   2. When nothing changed since the last run (the submissions, the maintainer's approved withdrawals, the saved documents and the
-#      latest release are the same) the run ends there: no page is read again and nothing is published.
+#      latest release's facts are the same) no page is read again: the release carries every feed file and only the pack is new. With
+#      no new pack either, nothing is published.
 #   3. The aggregator (cmd/vedette-feed of the pinned Vedette commit) checks every submitted claim with the box's own rules, reads each
 #      cited page again and checks its quote, and writes the facts files from the saved documents (no model reads them).
 #   4. `vedette-feed review` checks each new item a box submitted, then asks claude-sonnet-5-5 once per item for a quick trust check
 #      (poisoning, scams, prompt injection, nonsense) that can only quarantine. Hard cap: US$2 a day, counted from the API's reported
 #      usage; what was not reviewed waits for the next day. A file that would drop an abnormal share of the last release is not
 #      published. Boxes apply the same bound on their side.
-#   5. The release is signed with the feed key, verified as a box verifies it, committed to the feed-releases branch and published, then downloaded
-#      again and verified once more.
+#   5. A CVE pack that fails, at any step, never holds the release back: it then carries the manifest and signature of the pack before,
+#      whose tag names the release that holds its parts. The parts (over 100 MB) are assets of the release and in no commit.
+#   6. The release is signed with the feed key, verified as a box verifies it, committed to the feed-releases branch and published,
+#      then downloaded again and verified once more.
 #
 # Security: it runs only on its schedule or by hand, and only from main (no pull_request trigger: nothing a contributor writes runs
 # here); the secrets live in the `feed-release` environment; the job does nothing until the repository variable FEED_DAILY_RELEASE is
 # "on". The submissions branch is read as data only: it has no workflow files and shares no history with main.
 on:
+  # GitHub starts scheduled runs hours late and drops many (of a six-hourly schedule of this repository, 1 to 20 December 2026, fewer
+  # than half the slots ran, but at least one a day from the second day on), so there are four slots a day: the first that starts makes
+  # the day's release, the others end in the first job.
   schedule:
-    - cron: "41 2 * * *" # once a day, off the hour
+    - cron: "41 2,8,14,20 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Do every step but publish (runs even while FEED_DAILY_RELEASE is off)"
+        type: boolean
+        default: false
+      accept_pack_loss:
+        description: "Publish a CVE pack that lost more records than the bound allows (after looking at why)"
         type: boolean
         default: false
 
@@ -39,7 +50,7 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
   # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
   # Bump GO_VERSION with it to the go line of that commit's go.mod.
-  VEDETTE_FEED_COMMIT: "e4e7b0910fc1fece2d8f73b3040f8d83e5f6e35b"
+  VEDETTE_FEED_COMMIT: "e615078a991fead2878fc545db0efa105dbfddc4"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
@@ -60,7 +71,20 @@ jobs:
     environment: feed-release
     permissions:
       contents: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
     steps:
+      - name: End a scheduled run when today's release is out
+        id: due
+        run: |
+          due=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # the day's release holds a pack of its own tag; one that carries an earlier pack leaves the next slot to try again
+            tag="$(curl -fsSL --max-time 60 "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/cve-pack.json" | jq -r .tag || true)"
+            case "$tag" in "$(date -u +%Y.%m.%d)".*) due=false; echo "Release $tag is today's." | tee -a "$GITHUB_STEP_SUMMARY" ;; esac
+          fi
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+
       - name: Check the pin, the secrets and the release branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,6 +115,7 @@ jobs:
   # sources only and hands over its own directory; a job that fails or runs out of time hands over what it saved.
   fetch:
     needs: preflight
+    if: needs.preflight.outputs.due == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 40 }}
     permissions:
@@ -181,10 +206,64 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
+  # The CVE pack: NVD's and the CVE Program's records of the last ten years, from their public files (about 800 MB downloaded, 145 MB
+  # built). No secret reaches this job; the release job checks what it hands over, gives it the release's version and signs it.
+  pack:
+    needs: preflight
+    if: needs.preflight.outputs.due == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Build the tool
+        run: GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}"
+
+      # The pack published now: a new one that lost an abnormal share of its records is refused. Only a 404 means there is none.
+      - name: Take the manifest published now
+        run: |
+          mkdir previous
+          url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/cve-pack.json"
+          code="$(curl -sSL --retry 3 --max-time 60 -o previous/cve-pack.json -w '%{http_code}' "$url")"
+          case "$code" in
+            200)
+              sig="$(curl -sSL --retry 3 --max-time 60 -o previous/cve-pack.json.minisig -w '%{http_code}' "$url.minisig")"
+              case "$sig" in 200) ;; 404) rm previous/cve-pack.json.minisig ;; *) echo "::error::the CVE pack's signature answered $sig"; exit 1 ;; esac
+              # one that is not signed, is damaged or is of a later format counts as none, with a warning: a new one is built
+              tool/vedette-feed verify --drop-bad-pack --dir previous --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" ;;
+            404) rm previous/cve-pack.json; echo "::warning::the latest release has no CVE pack to compare the new one with" ;;
+            *) echo "::error::the latest release's CVE pack answered $code"; exit 1 ;;
+          esac
+
+      - name: Build the CVE pack
+        timeout-minutes: 38
+        env:
+          ACCEPT_LOSS: ${{ inputs.accept_pack_loss }}
+        run: |
+          args=(--dir pack)
+          if [ -f previous/cve-pack.json ]; then args+=(--previous previous/cve-pack.json); fi
+          if [ "$ACCEPT_LOSS" = true ]; then args+=(--accept-loss); fi
+          set -o pipefail
+          tool/vedette-feed pack-build "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand over the pack
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cve-pack
+          path: pack
+          retention-days: 3
+          compression-level: 0 # compressed already
+          if-no-files-found: error
+
   release:
-    needs: [preflight, fetch]
-    # runs when a fetch job failed too: the documents saved before stand in for what that job did not fetch
-    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    needs: [preflight, fetch, pack]
+    # runs when a fetch job or the pack failed too: the documents and the pack published before stand in for what is missing
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.due == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     environment: feed-release
@@ -245,8 +324,11 @@ jobs:
             echo "::error::the latest release ($latest) is not the newest version ($newest)"
             exit 1
           fi
-          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base
-          tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+          # the feed files and signatures; not the parts of a CVE pack, over 100 MB
+          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern '*.json' --pattern '*.json.minisig'
+          # a published CVE pack that does not verify is dropped with a warning, so it never holds back the other files; a feed file that
+          # does not verify stops the run. What this run publishes is verified without that option.
+          tool/vedette-feed verify --drop-bad-pack --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
           echo "BASE_TAG=$latest" >> "$GITHUB_ENV"
 
       # Only the maintainer's withdrawal files whose SHA-256 is listed in maintainer-approved.json on main are applied: anyone who can
@@ -300,18 +382,29 @@ jobs:
           path: state
           key: feed-state-fetched-${{ github.run_id }}
 
-      - name: Stop when nothing changed
+      - name: Take the new CVE pack
+        id: pack
+        if: needs.pack.result == 'success'
+        continue-on-error: true # the release goes out with the pack before
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cve-pack
+          path: pack
+
+      - name: Aggregate only when something changed
         id: inputs
         run: |
           {
-            echo "base $BASE_TAG"
+            # what the latest release says, not its tag: a release that only brings a new CVE pack changes no fact
+            jq -cS 'del(.version, .published)' base/research.json
+            (cd base && find . -type f -name '*.json' ! -name research.json ! -name cve-pack.json -print0 | sort -z | xargs -0 -r sha256sum)
             echo "tool $VEDETTE_FEED_COMMIT"
             echo "submissions $(git -C feed-submissions rev-parse HEAD)"
             (cd approved && find . -type f -print0 | sort -z | xargs -0 -r sha256sum)
             (cd state && find bulletins advisories -type f ! -name '*.log' -print0 | sort -z | xargs -0 -r sha256sum)
           } | sha256sum | cut -d' ' -f1 > inputs.sum
           if [ -f state/last-inputs.sum ] && cmp -s inputs.sum state/last-inputs.sum && [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            echo "Nothing changed since the last run: no page is read again and nothing is published." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No submission or document changed since the last run: no page is read again and every feed file is carried." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -337,13 +430,19 @@ jobs:
           # 4 and 5: the research and identity steps finished, the bulletin or advisory facts did not (the release's files stay)
           case "$rc" in 0|4|5) ;; *) exit "$rc" ;; esac
 
+      # A new CVE pack makes a release even when no feed file changed; review gives it the release's version.
       - name: Review
-        if: steps.inputs.outputs.changed == 'true'
+        if: steps.inputs.outputs.changed == 'true' || steps.pack.outcome == 'success'
         timeout-minutes: 40 # leaves the job time to keep the state; the day's spending is on disk around every call anyway
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CHANGED: ${{ steps.inputs.outputs.changed }}
+          NEW_PACK: ${{ steps.pack.outcome == 'success' }}
         run: |
-          tool/vedette-feed review --base base --run run --out out --state state --summary review.md \
+          args=(--run run)
+          if [ "$CHANGED" != true ]; then args=(--carry); fi
+          if [ "$NEW_PACK" = true ]; then args+=(--pack pack); else echo "::warning::no new CVE pack; the one before is carried"; fi
+          tool/vedette-feed review --base base "${args[@]}" --out out --state state --summary review.md \
             --identity-maintainer approved/identity-maintainer --cap-usd "$REVIEW_CAP_USD"
           cat review.md >> "$GITHUB_STEP_SUMMARY"
           echo "RELEASE=$(jq -r .release out/plan.json)" >> "$GITHUB_ENV"
@@ -363,6 +462,7 @@ jobs:
         env:
           VEDETTE_FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
         run: |
+          set -o pipefail
           tool/vedette-feed sign --dir out --pubkey "$FEED_KEY"
           tool/vedette-feed verify --dir out --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" | tee signed.txt
 
@@ -382,8 +482,8 @@ jobs:
             echo "::error::release $VERSION exists already"
             exit 1
           fi
-          files="$(jq -r '.files[]' ../out/plan.json)"
-          mkdir -p feed # main keeps no feed files: they live in the releases and on feed-releases
+          # the CVE pack is in the release only: its parts are too large for a commit, and its manifest is of no use without them
+          files="$(jq -r '.files[] | select(. != "cve-pack.json")' ../out/plan.json)"
           mkdir -p feed # main keeps no feed files: they live in the releases and on feed-releases
           for f in $files; do cp "../out/$f" "feed/$f"; done
           { cat ../review.md; echo; for s in summary identity-summary bulletins-summary advisories-summary; do
@@ -398,19 +498,45 @@ jobs:
           # main only takes pull requests (its ruleset has no bypass), so the release commit goes to the feed-releases branch, which
           # this workflow owns: each run builds its commit on main's tip and replaces the branch; every release tag keeps its commit.
           git push --quiet --force origin HEAD:refs/heads/feed-releases
-          assets=()
-          for f in $files; do assets+=("../out/$f" "../out/$f.minisig"); done
-          gh release create "$VERSION" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
-            --title "Feed $VERSION" --notes-file ../review.md --latest
+          node scripts/publish-release.mjs ../out ../base "$(git rev-parse HEAD)" ../review.md NOTICE-CVE-PACK.txt
 
       - name: Check what boxes download
         if: env.RELEASE == 'true' && !inputs.dry_run
         run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases"
+          get() { curl -fsSL --retry 3 --max-time 300 -o "back/$1" "$2"; }
+          # what was published: without the new CVE pack when its parts could not be uploaded
+          tool/vedette-feed verify --dir out --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" > signed.txt
           mkdir back
           for f in $(jq -r '.files[]' out/plan.json); do
-            curl -fsSL --max-time 120 -o "back/$f" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f"
-            curl -fsSL --max-time 120 -o "back/$f.minisig" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f.minisig"
+            get "$f" "$url/latest/download/$f"
+            get "$f.minisig" "$url/latest/download/$f.minisig"
           done
+          # the parts of the pack, from the release its manifest names, as a box asks for them: whole when they are new
+          if [ -f back/cve-pack.json ]; then
+            tag="$(jq -r .tag back/cve-pack.json)"
+            for f in $(jq -r '.files[].name' back/cve-pack.json); do
+              if [ "$tag" = "$VERSION" ]; then
+                get "$f" "$url/download/$tag/$f"
+              else
+                curl -fsSIL --retry 3 --max-time 60 -o /dev/null "$url/download/$tag/$f" || echo "::warning::$f of the carried CVE pack is not in release $tag any more"
+              fi
+            done
+          fi
           tool/vedette-feed verify --dir back --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" > back.txt
           diff signed.txt back.txt
           echo "Published $VERSION; boxes download exactly the signed files." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The parts of old CVE packs take about 145 MB a day. The release is out by now, and nothing here can fail it.
+      - name: Delete the CVE pack parts of releases older than 30 days
+        if: env.RELEASE == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -o pipefail
+          args=(--apply)
+          if [ "$DRY_RUN" = true ]; then args=(); fi # lists them only
+          node feed-main/scripts/prune-pack-parts.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

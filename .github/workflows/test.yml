@@ -23,6 +23,6 @@ jobs:
           node --version
           node --test
       - name: Scripts
-        run: node --test scripts/maintainer-summary.test.mjs
+        run: node --test scripts/maintainer-summary.test.mjs scripts/publish-release.test.mjs scripts/prune-pack-parts.test.mjs
       - name: The feed file is well formed
         run: node scripts/statement.mjs testdata/research-feed.json
