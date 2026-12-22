@@ -50,7 +50,7 @@ env:
   # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
   # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
   # Bump GO_VERSION with it to the go line of that commit's go.mod.
-  VEDETTE_FEED_COMMIT: "e4e7b0910fc1fece2d8f73b3040f8d83e5f6e35b"
+  VEDETTE_FEED_COMMIT: "e615078a991fead2878fc545db0efa105dbfddc4"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
   # them) and the feed key this workflow signs with (internal/release/keys.go of the Vedette repository).
