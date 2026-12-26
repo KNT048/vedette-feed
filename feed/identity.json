@@ -1,0 +1,583 @@
+{
+  "schema": "vedette.identity.feed.v1",
+  "version": "2026.12.26.1",
+  "published": "2026-12-26T00:50:06Z",
+  "items": [
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "aomei international network",
+      "name": "aomei backupper",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "aomei",
+        "product": "backupper"
+      },
+      "cve": "CVE-2026-12780",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "aomei international network",
+      "name": "aomei partition assistant",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "aomei",
+        "product": "partition_assistant"
+      },
+      "cve": "CVE-2026-12778",
+      "model": "claude-haiku",
+      "made": "2026-12-14",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "apple",
+      "name": "icloud",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "apple",
+        "product": "icloud"
+      },
+      "cve": "CVE-2019-8506",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "canonical group",
+      "name": "ubuntu",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "canonical",
+        "product": "ubuntu_linux"
+      },
+      "cve": "CVE-2010-0840",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "cpuid",
+      "name": "cpuid cpu z",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "cpuid",
+        "product": "cpu-z"
+      },
+      "cve": "CVE-2025-65264",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "dbeaver",
+      "name": "dbeaver",
+      "maps_to": {
+        "kind": "record",
+        "vendor": "dbeaver",
+        "product": "dbeaver"
+      },
+      "cve": "CVE-2026-59824",
+      "model": "claude-haiku",
+      "made": "2026-12-09",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "flexense computing systems",
+      "name": "sysgauge",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "flexense",
+        "product": "sysgauge"
+      },
+      "cve": "CVE-2020-36930",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "github",
+      "name": "github cli",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "github",
+        "product": "cli"
+      },
+      "cve": "CVE-2024-52308",
+      "model": "deepseek",
+      "made": "2026-12-18",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "grafana labs",
+      "name": "alloy",
+      "maps_to": {
+        "kind": "record",
+        "vendor": "grafana",
+        "product": "alloy"
+      },
+      "cve": "CVE-2026-75889",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "intel",
+      "name": "intel graphics software",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "intel",
+        "product": "graphics_software"
+      },
+      "cve": "CVE-2025-32092",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "intel",
+      "name": "intel graphics software drivers",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "intel",
+        "product": "graphics_software"
+      },
+      "cve": "CVE-2025-32092",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "kakao",
+      "name": "kakaotalk",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "kakaocorp",
+        "product": "kakaotalk"
+      },
+      "cve": "CVE-2019-9132",
+      "model": "claude-sonnet",
+      "made": "2026-12-18",
+      "contributors": 1,
+      "first": "2026-12-22"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "copilot",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "copilot"
+      },
+      "cve": "CVE-2026-24301",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft 365",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "microsoft_365"
+      },
+      "cve": "CVE-2026-44817",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft bingsearch",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "bing_search"
+      },
+      "cve": "CVE-2026-58595",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft heifimageextension",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "heif_image_extension"
+      },
+      "cve": "CVE-2025-62821",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft paint",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "paint"
+      },
+      "cve": "CVE-2026-83844",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft power bi desktop",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "power_bi"
+      },
+      "cve": "CVE-2026-26133",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft powerbi desktop",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "power_bi"
+      },
+      "cve": "CVE-2026-26133",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft rawimageextension",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "raw_image_extension"
+      },
+      "cve": "CVE-2026-69649",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft teams",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "teams"
+      },
+      "cve": "CVE-2023-4863",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft visio",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "visio"
+      },
+      "cve": "CVE-2007-0671",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft webmediaextensions",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "web_media_extensions"
+      },
+      "cve": "CVE-2026-81352",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft webpimageextension",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "webp_image_extension"
+      },
+      "cve": "CVE-2023-4863",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "microsoft windowsnotepad",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "windows_notepad"
+      },
+      "cve": "CVE-2026-20841",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "photos",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "photos"
+      },
+      "cve": "CVE-2022-30168",
+      "model": "claude-sonnet",
+      "made": "2026-12-18",
+      "contributors": 1,
+      "first": "2026-12-22"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "power automate",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "power_automate_for_desktop"
+      },
+      "cve": "CVE-2025-21187",
+      "model": "deepseek",
+      "made": "2026-12-18",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "power automate for desktop",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "power_automate_for_desktop"
+      },
+      "cve": "CVE-2026-40374",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "microsoft",
+      "name": "windows subsystem for linux",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "microsoft",
+        "product": "windows_subsystem_for_linux"
+      },
+      "cve": "CVE-2026-57968",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 2,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "minitool software",
+      "name": "minitool partition wizard",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "minitool",
+        "product": "partition_wizard"
+      },
+      "cve": "CVE-2026-15475",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "tonec",
+      "name": "internet download manager",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "tonec",
+        "product": "internet_download_manager"
+      },
+      "cve": "CVE-2026-90493",
+      "model": "claude-haiku",
+      "made": "2026-12-14",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "vs revo group",
+      "name": "revo uninstaller pro",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "vs_revo",
+        "product": "revouninstaller"
+      },
+      "cve": "CVE-2026-12193",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "watchguard technologies",
+      "name": "watchguard system manager",
+      "maps_to": {
+        "kind": "record",
+        "vendor": "watchguard",
+        "product": "systemmanager"
+      },
+      "cve": "CVE-2026-129093",
+      "model": "claude-haiku",
+      "made": "2026-12-14",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "whatsapp",
+      "name": "whatsapp",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "whatsapp",
+        "product": "whatsapp"
+      },
+      "cve": "CVE-2019-3568",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "zoom communications",
+      "name": "zoom workplace",
+      "maps_to": {
+        "kind": "cpe",
+        "vendor": "zoom",
+        "product": "workplace"
+      },
+      "cve": "CVE-2026-30904",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    },
+    {
+      "kind": "software",
+      "key_version": 1,
+      "publisher": "zuler technology",
+      "name": "deskin",
+      "maps_to": {
+        "kind": "record",
+        "vendor": "zuler",
+        "product": "deskin"
+      },
+      "cve": "CVE-2026-11318",
+      "model": "claude-haiku",
+      "made": "2026-12-07",
+      "contributors": 1,
+      "first": "2026-12-21"
+    }
+  ]
+}
