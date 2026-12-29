@@ -21,6 +21,9 @@ name: Daily feed release
 #      records whose affected versions stand only in words, or that name their maker's page in place of them, once each: hard cap
 #      US$1 and 150 records a day. It can fail, be late or be missing
 #      without holding the release, which then carries the readings and their ledger (every answer paid for) of the release before.
+#      A second job of that kind (`vedette-feed names`) places the program names no box can tie to a product: the package names of
+#      microsoft/winget-pkgs and the sealed lists boxes send, each asked about once, hard cap US$0.10 and 150 names a run. Its names.json and ledger
+#      are carried the same way, and its answers that hold public words only join the identity submissions, to be checked like any.
 #   6. The release is signed with the feed key, verified as a box verifies it, committed to the feed-releases branch and published,
 #      then downloaded again and verified once more.
 #
@@ -45,6 +48,10 @@ on:
         default: false
       accept_readings:
         description: "Publish CVE readings that a bound held back (after looking at why)"
+        type: boolean
+        default: false
+      accept_names:
+        description: "Publish program names that a bound held back (after looking at why)"
         type: boolean
         default: false
 
@@ -74,6 +81,11 @@ env:
   # The most records a run asks the model about. A day brings some tens of new ones: with more due (a lost ledger, many records
   # changed) the exploited and newest are read first and the rest over the next days, never a backlog in one go.
   READINGS_MAX_NEW: "150"
+  # The most one run of the names step may spend, in US dollars; the tool refuses more than 2.
+  NAMES_CAP_USD: "0.10"
+  # The most names a run asks the model about: with more due, the rest are asked over the next days.
+  NAMES_MAX_NEW: "150"
+  WINGET_URL: "https://cdn.winget.microsoft.com/cache/source2.msix"
   KEV_URL: "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
 
 jobs:
@@ -491,8 +503,150 @@ jobs:
           compression-level: 0
           if-no-files-found: ignore
 
+  # Places the program names no box's own code ties to a product (cmd/vedette-feed names.go), once each. It has the model's key, the
+  # key that opens what boxes sent, and never the signing key. Nothing here holds the release back.
+  names:
+    needs: [preflight, pack]
+    if: ${{ !cancelled() && needs.preflight.outputs.due == 'true' && needs.pack.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    environment: feed-release
+    permissions:
+      contents: read
+    env: # the tool the first job chose
+      VEDETTE_FEED_COMMIT: ${{ needs.preflight.outputs.commit }}
+      GO_VERSION: ${{ needs.preflight.outputs.go }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: feed-main
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Build the tool
+        run: GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${VEDETTE_FEED_COMMIT}"
+
+      - name: See that this tool places names
+        id: can
+        run: |
+          if { tool/vedette-feed 2>&1 || true; } | grep -q 'vedette-feed names '; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The tool of this run does not place program names yet: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check out the submissions
+        if: steps.can.outputs.yes == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: submissions
+          path: feed-submissions
+          persist-credentials: false
+
+      - name: Refuse links and submodules on the submissions branch
+        if: steps.can.outputs.yes == 'true'
+        working-directory: feed-submissions
+        run: |
+          if git ls-tree -r HEAD | grep -E '^(120000|160000) '; then
+            echo "::error::the submissions branch holds a link or a submodule; nothing is read"
+            exit 1
+          fi
+
+      - name: Take the CVE pack of this run
+        if: steps.can.outputs.yes == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cve-pack
+          path: pack
+
+      # As for the CVE readings: the ledger of the release is where every answer paid for is kept, the cache adds what a run that
+      # published nothing asked, and the seed of the repository starts the first run.
+      - name: Take the names published now
+        if: steps.can.outputs.yes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p base
+          assets="$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          take() { if grep -qxF "$1" <<< "$assets"; then gh release download --repo "$GITHUB_REPOSITORY" --dir base --pattern "$1"; fi; }
+          take names.json
+          take names.json.minisig
+          if [ -f base/names.json ]; then
+            tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+          fi
+          take names-ledger.jsonl.xz # after the check: what was paid for is read even when it is not the one the file names
+          if [ ! -f base/names-ledger.jsonl.xz ] && [ -f feed-main/seed/names-ledger.jsonl.xz ]; then
+            cp feed-main/seed/names-ledger.jsonl.xz base/
+          fi
+
+      - name: Take the public lists and the approved withdrawals
+        if: steps.can.outputs.yes == 'true'
+        run: |
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
+          jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
+          mkdir -p winget
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 --max-time 120 --max-filesize 67108864 -o winget/source2.msix "$WINGET_URL"
+          mkdir -p approved/identity-maintainer
+          if [ -d feed-submissions/identity-maintainer ]; then
+            find feed-submissions/identity-maintainer -type f -name '*.json' -print0 | while IFS= read -r -d '' f; do
+              sum="$(sha256sum "$f" | cut -d' ' -f1)"
+              name="${f#feed-submissions/}"
+              if jq -e --arg s "$sum" --arg n "$name" '.[$s] == $n' feed-main/maintainer-approved.json > /dev/null; then
+                mkdir -p "approved/$(dirname "$name")"
+                cp "$f" "approved/$name"
+              fi
+            done
+          fi
+
+      - name: Restore what was asked before
+        if: steps.can.outputs.yes == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: names-state
+          key: feed-names-state-${{ github.run_id }}
+          restore-keys: feed-names-state-
+
+      - name: Place the names
+        if: steps.can.outputs.yes == 'true'
+        timeout-minutes: 28
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NAMES_PRIVATE_KEY: ${{ secrets.NAMES_PRIVATE_KEY }}
+          ACCEPT: ${{ inputs.accept_names }}
+        run: |
+          mkdir -p names-job/out names-job/identity feed-submissions/names
+          args=(--winget winget/source2.msix --pack pack --kev kev.json --base base --state names-state --out names-job/out
+            --submissions feed-submissions/names --identity-dir names-job/identity --identity-maintainer approved/identity-maintainer
+            --cap-usd "$NAMES_CAP_USD" --max "$NAMES_MAX_NEW" --deadline 20m)
+          if [ "$ACCEPT" = true ]; then args+=(--accept-bounds); fi
+          set -o pipefail
+          tool/vedette-feed names "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep what was asked
+        if: always() && steps.can.outputs.yes == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: names-state
+          key: feed-names-state-${{ github.run_id }}
+
+      - name: Hand over the names
+        if: steps.can.outputs.yes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: names
+          path: names-job
+          retention-days: 3
+          if-no-files-found: ignore
+
   release:
-    needs: [preflight, fetch, pack, readings]
+    needs: [preflight, fetch, pack, readings, names]
     # runs when a fetch job or the pack failed too: the documents and the pack published before stand in for what is missing
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.due == 'true' }}
     runs-on: ubuntu-24.04
@@ -563,9 +717,11 @@ jobs:
           # a published CVE pack that does not verify is dropped with a warning, so it never holds back the other files; a feed file that
           # does not verify stops the run. What this run publishes is verified without that option.
           tool/vedette-feed verify --drop-bad-pack --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
-          # the ledger of the CVE readings, carried with them; taken after the check of the signed files, so it cannot stop the run
-          gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern cve-readings-ledger.jsonl.xz \
-            || echo "No ledger of CVE readings in $latest."
+          # the ledgers of the CVE readings and the program names, carried with them; taken after the check of the signed files, so
+          # they cannot stop the run
+          for ledger in cve-readings-ledger.jsonl.xz names-ledger.jsonl.xz; do
+            gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern "$ledger" || echo "No $ledger in $latest."
+          done
           echo "BASE_TAG=$latest" >> "$GITHUB_ENV"
 
       # Only the maintainer's withdrawal files whose SHA-256 is listed in maintainer-approved.json on main are applied: anyone who can
@@ -636,16 +792,24 @@ jobs:
           name: cve-readings
           path: readings
 
+      - name: Take the names of this run
+        continue-on-error: true # the release goes out with the names before
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: names
+          path: names-job
+
       - name: Aggregate only when something changed
         id: inputs
         run: |
           {
             # what the latest release says, not its tag: a release that only brings a new CVE pack changes no fact
             jq -cS 'del(.version, .published)' base/research.json
-            (cd base && find . -type f -name '*.json' ! -name research.json ! -name cve-pack.json ! -name cve-readings.json -print0 | sort -z | xargs -0 -r sha256sum)
+            (cd base && find . -type f -name '*.json' ! -name research.json ! -name cve-pack.json ! -name cve-readings.json ! -name names.json -print0 | sort -z | xargs -0 -r sha256sum)
             echo "tool $VEDETTE_FEED_COMMIT"
             echo "submissions $(git -C feed-submissions rev-parse HEAD)"
             (cd approved && find . -type f -print0 | sort -z | xargs -0 -r sha256sum)
+            if [ -d names-job/identity ]; then (cd names-job/identity && find . -type f -print0 | sort -z | xargs -0 -r sha256sum); fi
             (cd state && find bulletins advisories -type f ! -name '*.log' -print0 | sort -z | xargs -0 -r sha256sum)
           } | sha256sum | cut -d' ' -f1 > inputs.sum
           if [ -f state/last-inputs.sum ] && cmp -s inputs.sum state/last-inputs.sum && [ "$GITHUB_EVENT_NAME" = schedule ]; then
@@ -659,6 +823,8 @@ jobs:
         if: steps.inputs.outputs.changed == 'true'
         run: |
           mkdir -p run feed-submissions/submissions feed-submissions/identity
+          # what the names step offers the identity feed, checked, held and reviewed like what a box sends; never committed
+          if [ -d names-job/identity ]; then cp -R names-job/identity/. feed-submissions/identity/; fi
           # the aggregator starts from the latest release's files (it counts their versions on and keeps them when its step fails)
           for f in research.json identity.json bulletins.json advisories.json channel-builds.json; do
             if [ -f "base/$f" ]; then cp "base/$f" "run/$f"; fi
@@ -677,7 +843,7 @@ jobs:
 
       # A new CVE pack makes a release even when no feed file changed; review gives it the release's version.
       - name: Review
-        if: steps.inputs.outputs.changed == 'true' || steps.pack.outcome == 'success' || steps.readings.outcome == 'success'
+        if: steps.inputs.outputs.changed == 'true' || steps.pack.outcome == 'success' || steps.readings.outcome == 'success' || hashFiles('names-job/out/names.json') != ''
         timeout-minutes: 40 # leaves the job time to keep the state; the day's spending is on disk around every call anyway
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -689,6 +855,7 @@ jobs:
           if [ "$NEW_PACK" = true ]; then args+=(--pack pack); else echo "::warning::no new CVE pack; the one before is carried"; fi
           # only a tool that reads records makes this file, so only such a tool is given the flag
           if [ -f readings/cve-readings.json ]; then args+=(--readings readings); fi
+          if [ -f names-job/out/names.json ]; then args+=(--names names-job/out); fi
           tool/vedette-feed review --base base "${args[@]}" --out out --state state --summary review.md \
             --identity-maintainer approved/identity-maintainer --cap-usd "$REVIEW_CAP_USD"
           cat review.md >> "$GITHUB_STEP_SUMMARY"
@@ -696,22 +863,25 @@ jobs:
           echo "VERSION=$(jq -r '.version // ""' out/plan.json)" >> "$GITHUB_ENV"
           cp inputs.sum state/last-inputs.sum
 
-      # A tool of an older release (the fallback of the first job) does not know the readings and would leave them out of the
-      # release: boxes would lose them and the ledger of what was paid for would be gone. They are carried as they are.
-      - name: Keep the CVE readings of the release before
+      # A tool of an older release (the fallback of the first job) does not know a file a paid step makes and would leave it out of the
+      # release: boxes would lose it and the ledger of what was paid for would be gone. Such a file is carried as it is.
+      - name: Keep the paid files of the release before
         if: env.RELEASE == 'true'
         run: |
-          [ -f base/cve-readings.json ] || exit 0
-          if jq -e '.files | index("cve-readings.json")' out/plan.json > /dev/null; then exit 0; fi
-          cp base/cve-readings.json base/cve-readings.json.minisig out/
-          assets='[]'
-          if [ -f base/cve-readings-ledger.jsonl.xz ]; then
-            cp base/cve-readings-ledger.jsonl.xz out/
-            assets='["cve-readings-ledger.jsonl.xz"]'
-          fi
-          jq --argjson a "$assets" '.files += ["cve-readings.json"] | .carried += ["cve-readings.json"] | .assets = $a' out/plan.json > plan.tmp
-          mv plan.tmp out/plan.json
-          echo "::warning::the tool of this run does not know the CVE readings; the ones of the release before are carried"
+          for pair in cve-readings.json:cve-readings-ledger.jsonl.xz names.json:names-ledger.jsonl.xz; do
+            file="${pair%%:*}" ledger="${pair##*:}"
+            [ -f "base/$file" ] || continue
+            if jq -e --arg f "$file" '.files | index($f)' out/plan.json > /dev/null; then continue; fi
+            cp "base/$file" "base/$file.minisig" out/
+            assets='[]'
+            if [ -f "base/$ledger" ]; then
+              cp "base/$ledger" out/
+              assets="[\"$ledger\"]"
+            fi
+            jq --arg f "$file" --argjson a "$assets" '.files += [$f] | .carried += [$f] | .assets = ((.assets // []) + $a)' out/plan.json > plan.tmp
+            mv plan.tmp out/plan.json
+            echo "::warning::the tool of this run does not know $file; the one of the release before is carried"
+          done
 
       # The state is kept whatever happens after this point: the reviews were paid for, the documents fetched.
       - name: Keep the state
@@ -747,8 +917,8 @@ jobs:
             exit 1
           fi
           # the CVE pack is in the release only: its parts are too large for a commit, and its manifest is of no use without them.
-          # The CVE readings are too: a large file that changes every day.
-          files="$(jq -r '.files[] | select(. != "cve-pack.json" and . != "cve-readings.json")' ../out/plan.json)"
+          # The CVE readings and the program names are too: large files that change every day.
+          files="$(jq -r '.files[] | select(. != "cve-pack.json" and . != "cve-readings.json" and . != "names.json")' ../out/plan.json)"
           mkdir -p feed # main keeps no feed files: they live in the releases and on feed-releases
           for f in $files; do cp "../out/$f" "feed/$f"; done
           { cat ../review.md; echo; for s in summary identity-summary bulletins-summary advisories-summary; do
@@ -763,7 +933,7 @@ jobs:
           # main only takes pull requests (its ruleset has no bypass), so the release commit goes to the feed-releases branch, which
           # this workflow owns: each run builds its commit on main's tip and replaces the branch; every release tag keeps its commit.
           git push --quiet --force origin HEAD:refs/heads/feed-releases
-          node scripts/publish-release.mjs ../out ../base "$(git rev-parse HEAD)" ../review.md NOTICE-CVE-PACK.txt NOTICE-CVE-READINGS.txt
+          node scripts/publish-release.mjs ../out ../base "$(git rev-parse HEAD)" ../review.md NOTICE-CVE-PACK.txt NOTICE-CVE-READINGS.txt NOTICE-NAMES.txt
 
       - name: Check what boxes download
         if: env.RELEASE == 'true' && !inputs.dry_run

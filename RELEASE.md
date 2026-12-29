@@ -44,6 +44,14 @@ the latest release. Its summary (released files, counts, cost, quarantined items
   number of new products of one maker or disagree with NVD too often keeps them back and says so in its summary; after looking at why,
   run the workflow by hand with `accept_readings`. To take a reading out, add its CVE ID to `cve-readings-withdrawn.txt`.
   It does nothing while the tool of the run does not know the command (the tool follows the newest Vedette release).
+- **The program names** (README, "Program names") are placed by a job of their own with the model's key, the key that opens what
+  boxes sent (`NAMES_PRIVATE_KEY`, in the `feed-release` environment) and no signing key (`vedette-feed names`, at most US$0.10 a
+  run). It can fail, be late or be missing without holding the release, which then carries the names and ledger before it. A run that
+  changes nothing writes no file. One that would take away more than 50 names or 5% keeps them and says so; after looking at why, run
+  the workflow by hand with `accept_names`. To take a name's tie out, add an identity withdrawal (see the identity feed): it applies
+  to both files. It does nothing while the tool of the run does not know the command.
+- **The names key.** `vedette-feed names-key` makes a pair: the public half is `communityfeed.NamesPublicKey` in Vedette, the private
+  half only the secret `NAMES_PRIVATE_KEY`. A new pair needs a Vedette release; lists sealed for the old key no longer open.
 - **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
   day's release; a later one ends in its first job when the latest release holds a pack of the day.
 - **The tool** is `cmd/vedette-feed` of Vedette's latest release. The first job takes it when its commit is on Vedette's main and newer than
@@ -135,7 +143,8 @@ releases (key id `7B78764E550D48D0`, the key in use, never the offline backup ke
 A release by hand must also carry `cve-pack.json` and `cve-pack.json.minisig` of the release before it, as they are, beside the other
 feed files (`gh release download <tag> -p 'cve-pack.json*'`), or new boxes find no pack in the latest release; the parts stay where
 they are. It also carries `cve-readings.json`, its `.minisig` and `cve-readings-ledger.jsonl.xz` of the release before it, or
-boxes lose the readings and the next run pays for them again.
+boxes lose the readings and the next run pays for them again. The same holds for `names.json`, its `.minisig` and
+`names-ledger.jsonl.xz`.
 
 Never replace the assets of a published release: publish a new version instead (only the old pack parts above are ever deleted). A pre-release or a draft is not
 "latest", so boxes ignore it until it is published as the latest release.
