@@ -18,7 +18,8 @@ name: Daily feed release
 #   5. A CVE pack that fails, at any step, never holds the release back: it then carries the manifest and signature of the pack before,
 #      whose tag names the release that holds its parts. The parts (over 100 MB) are assets of the release and in no commit.
 #      A job after the pack's (`vedette-feed readings`, with the model's key and no signing key) reads with claude-haiku-5-5 the CVE
-#      records whose affected versions stand only in words, once each: hard cap US$1 a day. It can fail, be late or be missing
+#      records whose affected versions stand only in words, or that name their maker's page in place of them, once each: hard cap
+#      US$1 and 150 records a day. It can fail, be late or be missing
 #      without holding the release, which then carries the readings and their ledger (every answer paid for) of the release before.
 #   6. The release is signed with the feed key, verified as a box verifies it, committed to the feed-releases branch and published,
 #      then downloaded again and verified once more.
@@ -70,6 +71,9 @@ env:
   REVIEW_CAP_USD: "2"
   # The most the reading of CVE records may spend in a day (UTC), in US dollars; the tool refuses more than 5.
   READINGS_CAP_USD: "1"
+  # The most records a run asks the model about. A day brings some tens of new ones: with more due (a lost ledger, many records
+  # changed) the exploited and newest are read first and the rest over the next days, never a backlog in one go.
+  READINGS_MAX_NEW: "150"
   KEV_URL: "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
 
 jobs:
@@ -377,7 +381,7 @@ jobs:
     needs: [preflight, pack]
     if: ${{ !cancelled() && needs.preflight.outputs.due == 'true' && needs.pack.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     continue-on-error: true
     environment: feed-release
     permissions:
@@ -445,6 +449,17 @@ jobs:
           key: feed-readings-state-${{ github.run_id }}
           restore-keys: feed-readings-state-
 
+      # Some records name their maker's page in place of a version: the page step reads only an address the record itself gives,
+      # so it takes the references from the CVE Program's archive of the day. Without them the texts alone are read.
+      - name: Take the addresses the records give
+        if: steps.can.outputs.yes == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          if { tool/vedette-feed 2>&1 || true; } | grep -q 'vedette-feed readings-refs '; then
+            tool/vedette-feed readings-refs --unread unread/unread.jsonl --out refs.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Read the records
         if: steps.can.outputs.yes == 'true'
         timeout-minutes: 28
@@ -452,7 +467,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ACCEPT: ${{ inputs.accept_readings }}
         run: |
-          args=(--unread unread/unread.jsonl --base base --out readings --state readings-state --cap-usd "$READINGS_CAP_USD" --deadline 20m)
+          args=(--unread unread/unread.jsonl --base base --out readings --state readings-state --cap-usd "$READINGS_CAP_USD" --deadline 20m --max-new "$READINGS_MAX_NEW")
+          if [ -f refs.jsonl ]; then args+=(--refs refs.jsonl); fi
           if [ -f feed-main/cve-readings-withdrawn.txt ]; then args+=(--withdrawn feed-main/cve-readings-withdrawn.txt); fi
           if [ "$ACCEPT" = true ]; then args+=(--accept-bounds); fi
           set -o pipefail
