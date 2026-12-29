@@ -578,7 +578,8 @@ jobs:
           path: pack
 
       # As for the CVE readings: the ledger of the release is where every answer paid for is kept, the cache adds what a run that
-      # published nothing asked, and the seed of the repository starts the first run.
+      # published nothing asked, and the seed of the repository starts the first run. The CVE readings of the release are taken too:
+      # a product only a reading names is in no record the pack lists, and without them no program could be placed on it.
       - name: Take the names published now
         if: steps.can.outputs.yes == 'true'
         env:
@@ -589,7 +590,9 @@ jobs:
           take() { if grep -qxF "$1" <<< "$assets"; then gh release download --repo "$GITHUB_REPOSITORY" --dir base --pattern "$1"; fi; }
           take names.json
           take names.json.minisig
-          if [ -f base/names.json ]; then
+          take cve-readings.json
+          take cve-readings.json.minisig
+          if [ -f base/names.json ] || [ -f base/cve-readings.json ]; then
             tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
           fi
           take names-ledger.jsonl.xz # after the check: what was paid for is read even when it is not the one the file names
