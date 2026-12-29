@@ -2,8 +2,10 @@
 // Publishes the files review put in a directory as the latest release (release.yml, "Commit and publish"):
 //
 //   GITHUB_REPOSITORY=owner/repo node scripts/publish-release.mjs <out> <base> <target commit> <notes file> <pack notice file>
+//     [readings notice file]
 //
-// <out>/plan.json names the release's version, its feed files (each with its .minisig) and the two parts of a new CVE pack; <base> holds
+// <out>/plan.json names the release's version, its feed files (each with its .minisig), its other unsigned assets (the ledger of the
+// CVE readings, whose hash the signed readings name) and the two parts of a new CVE pack; <base> holds
 // the files of the release before. `gh release create` uploads to a draft and publishes it last, so boxes never see half a release. The
 // parts are over 100 MB: when the release cannot be made with them it is made again without the new pack, carrying the pack manifest and
 // signature of <base> unchanged (plan.json is rewritten to say so), so a pack problem never holds back the other feed files.
@@ -13,11 +15,16 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const PACK = "cve-pack.json";
+export const READINGS = "cve-readings.json";
 
 // assets is what the release carries, in upload order.
-export function assets(plan, out, notice) {
-  const list = plan.files.flatMap((f) => [join(out, f), join(out, `${f}.minisig`)]).concat(plan.parts.map((p) => join(out, p)));
-  return plan.files.includes(PACK) ? [...list, notice] : list; // the terms of the pack's records go with them
+export function assets(plan, out, notice, readingsNotice) {
+  const list = plan.files.flatMap((f) => [join(out, f), join(out, `${f}.minisig`)])
+    .concat([...(plan.assets ?? []), ...plan.parts].map((p) => join(out, p)));
+  // the terms of the records go with them
+  if (plan.files.includes(PACK)) list.push(notice);
+  if (readingsNotice && plan.files.includes(READINGS)) list.push(readingsNotice);
+  return list;
 }
 
 // carryPack puts the pack manifest of base in out in the place of the new one and returns the plan of the release without the new pack.
@@ -38,10 +45,10 @@ function gh(args) {
   return r.status === 0;
 }
 
-function main([out, base, target, notes, notice, extra]) {
+function main([out, base, target, notes, notice, readingsNotice, extra]) {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo || !notice || extra !== undefined) {
-    console.error("usage: GITHUB_REPOSITORY=owner/repo node scripts/publish-release.mjs <out> <base> <target commit> <notes file> <pack notice file>");
+    console.error("usage: GITHUB_REPOSITORY=owner/repo node scripts/publish-release.mjs <out> <base> <target commit> <notes file> <pack notice file> [readings notice file]");
     return 2;
   }
   let plan = JSON.parse(readFileSync(join(out, "plan.json"), "utf8"));
@@ -52,7 +59,7 @@ function main([out, base, target, notes, notice, extra]) {
     const r = spawnSync("gh", ["release", "view", v, "--repo", repo, "--json", "isDraft", "--jq", ".isDraft"], { encoding: "utf8" });
     return r.status === 0 && r.stdout.trim() === "false";
   };
-  const create = () => gh(["release", "create", v, ...assets(plan, out, notice), "--repo", repo, "--target", target, "--title", `Feed ${v}`,
+  const create = () => gh(["release", "create", v, ...assets(plan, out, notice, readingsNotice), "--repo", repo, "--target", target, "--title", `Feed ${v}`,
     "--notes-file", notes, "--latest"]) || published();
   if (create()) return 0;
   if (plan.parts.length === 0) return 1;

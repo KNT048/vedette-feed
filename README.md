@@ -62,6 +62,22 @@ offers them ready to load, so a box does not spend its first quarter of an hour 
   holds the parts. Boxes do not use a pack older than 14 days, and pull from the sources themselves when there is none.
 - Its records are **not** CC0: see [Licence](#licence).
 
+## The CVE readings
+
+Many CVE records state their affected versions only in words ("versions before 2.3"), which no box can compare. A job of the daily
+workflow reads each such record once with an AI model (`claude-haiku-5-5`, at most US$1 a day) and publishes what the record's own
+text states. Records that other data already covers are not read: a Linux distribution's own, Microsoft's and Juniper's own products,
+and chips' and phones' platform lists.
+
+- `cve-readings.json` (schema `vedette.cve-readings.v1`) and its `.minisig`: for each CVE the products and affected version ranges.
+  Code checks every answer before it is published: each product and version must stand in the record's text, and a reading only says
+  "affected", never "not affected". A box labels what it takes from them as read by AI.
+- `cve-readings-ledger.jsonl.xz`: every answer with the text it was given, so no record is read twice. The signed file names its
+  SHA-256. Boxes do not download it.
+- `cve-readings-withdrawn.txt` on main: CVE IDs, one a line, whose reading is taken out. `seed/cve-readings-ledger.jsonl.xz`, when
+  present, starts the ledger while no release has one.
+- Both are release assets only, never committed, and **not** CC0: see [Licence](#licence).
+
 ## The data contract
 
 A claim is what a public page states about a CVE for one product: that a range of versions is affected or not
@@ -221,13 +237,14 @@ knows a sent name only by a keyed hash.
 | `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
+| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) and `cve-readings.json` (with its ledger and `NOTICE-CVE-READINGS.txt`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
 | `feed-releases` branch | The commit each daily release points at: the released files under `feed/` and the review summary |
 | `testdata/research-feed.json` | A released research feed, for the statement script's test |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
 | `scripts/maintainer-summary.mjs` | Writes the review summary: the maintainer's own files and who committed them, then the aggregator's summary |
 | `scripts/publish-release.mjs` | Publishes the day's release; without the new CVE pack when its parts cannot be uploaded |
 | `scripts/prune-pack-parts.mjs` | Deletes the CVE pack's data parts from releases older than 30 days |
+| `NOTICE-CVE-READINGS.txt` | The terms of the CVE readings and their ledger; published beside them |
 | `NOTICE-CVE-PACK.txt` | The terms of the records in the CVE pack; published beside it |
 | `.github/workflows/release.yml` | The daily release: fetch, build the CVE pack, aggregate, review, sign, publish, check what boxes download |
 | `.github/workflows/aggregate.yml` | By hand only: turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
@@ -312,7 +329,7 @@ written, normalisation and GitHub failures.
 
 ## Licence
 
-The feed data (the release files except the CVE pack, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
+The feed data (the release files except the CVE pack and the CVE readings, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
 under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
 conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
 address accompanies it, included as a citation; the page's own terms still apply to it.
@@ -321,5 +338,9 @@ The **CVE pack** (`cve-pack.json` and its parts) is not under CC0. Its records a
 Program's: CVE records © The MITRE Corporation, used under the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse).
 Whoever passes the pack on must keep that copyright notice and licence, which [NOTICE-CVE-PACK.txt](NOTICE-CVE-PACK.txt) holds.
 This product uses the NVD API but is not endorsed or certified by the NVD.
+
+The **CVE readings** and their ledger are not under CC0 either: an AI model made the readings from records of the CVE Program, and the
+ledger holds those records' text, © The MITRE Corporation, under the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse).
+Whoever passes them on must keep what [NOTICE-CVE-READINGS.txt](NOTICE-CVE-READINGS.txt) holds.
 
 The code (`relay/`, `scripts/`, `.github/`) is licensed under the [Apache License 2.0](LICENSE), as Vedette is.

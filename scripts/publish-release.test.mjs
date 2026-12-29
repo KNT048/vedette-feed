@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assets } from "./publish-release.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "publish-release.mjs");
 const PARTS = ["cve-pack-recent-2026.12.23.1.jsonl.xz", "cve-pack-older-2026.12.23.1.jsonl.xz"];
@@ -71,4 +72,12 @@ test("a release that cannot be made at all fails; one published in spite of an e
   assert.deepEqual([carried.status, carried.tries.length], [1, 1]);
   const late = publish(t, { env: { GH_PARTS: "down", GH_VIEW: "false" } });
   assert.deepEqual([late.status, late.tries.length], [0, 1]);
+});
+
+test("the CVE readings go with their ledger and their terms", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "publish-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plan = { files: ["research.json", "cve-readings.json"], assets: ["cve-readings-ledger.jsonl.xz"], parts: [] };
+  const got = assets(plan, dir, "PACK", "READINGS").map((p) => basename(p));
+  assert.deepEqual(got, [...FEED, "cve-readings.json", "cve-readings.json.minisig", "cve-readings-ledger.jsonl.xz", "READINGS"]);
 });
