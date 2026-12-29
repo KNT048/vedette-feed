@@ -48,7 +48,7 @@ concurrency:
 
 env:
   # The oldest commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator).
-  # Each run takes the commit of Vedette's latest release instead when that is newer and works (the first job): the CVE pack is then
+  # Each run takes the commit of Vedette's newest release that works instead, when that is newer (the first job): the CVE pack is then
   # read by the readers the boxes run, and a fix of the tool arrives with the release that ships it, with no change here. Either must be
   # a commit of Vedette's main, so the code that holds the signing key is the reviewed code. GO_VERSION is the go line of this commit's
   # go.mod; a newer commit's own is read from it.
@@ -85,7 +85,7 @@ jobs:
   preflight:
     if: github.ref == 'refs/heads/main' && (vars.FEED_DAILY_RELEASE == 'on' || inputs.dry_run)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: feed-release
     permissions:
       contents: read
@@ -135,63 +135,59 @@ jobs:
             exit 1
           fi
 
-      # Nothing here can stop the run: whatever fails, the commit pinned above is used.
-      - name: Look at Vedette's latest release
-        id: latest
+      # The newest of Vedette's last releases whose tool builds, verifies the feed published now and reads it as the release job does
+      # (a carried review into a throwaway directory, with no key). Nothing here can stop the run: whatever fails or hangs, the next
+      # release is tried, then the commit pinned above is used.
+      - name: Try the tools of Vedette's last releases
+        id: try
         if: steps.due.outputs.due == 'true'
         continue-on-error: true
+        timeout-minutes: 14
         env:
           GH_TOKEN: ${{ github.token }}
+          GOTOOLCHAIN: auto # go install takes the Go version the release's go.mod names
         run: |
+          again() { for wait in 10 30 0; do if "$@"; then return 0; fi; sleep "$wait"; done; return 1; }
           repo=repos/KNT048/vedette
-          tag="$(gh api "$repo/releases/latest" --jq .tag_name)"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::warning::the latest Vedette release is $tag: not a version"; exit 1; }
-          commit="$(gh api "$repo/commits/$tag" --jq .sha)"
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          if ! git -C vedette.git merge-base --is-ancestor "$commit" main; then echo "::warning::$tag is not on Vedette's main"; exit 1; fi
-          if [ "$commit" = "$VEDETTE_FEED_COMMIT" ] || ! git -C vedette.git merge-base --is-ancestor "$VEDETTE_FEED_COMMIT" "$commit"; then
-            echo "$tag is not newer than the pinned commit."
-            exit 0
-          fi
-          go="$(curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://raw.githubusercontent.com/KNT048/vedette/$commit/go.mod" | sed -n 's/^go \([0-9.]*\)$/\1/p')"
-          [[ "$go" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
-          { echo "tag=$tag"; echo "commit=$commit"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        id: setup
-        if: steps.latest.outputs.commit != ''
-        continue-on-error: true
-        with:
-          go-version: ${{ steps.latest.outputs.go }}
-          cache: false
-
-      # The release's tool is taken only when it builds and reads the feed published now.
-      - name: Try the tool of Vedette's latest release
-        id: try
-        if: steps.latest.outputs.commit != '' && steps.setup.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ steps.latest.outputs.commit }}
-        run: |
-          GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${COMMIT}"
           mkdir published
-          gh release download --repo "$GITHUB_REPOSITORY" --dir published --pattern '*.json' --pattern '*.json.minisig'
-          tool/vedette-feed verify --drop-bad-pack --dir published --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+          again timeout 120 gh release download --repo "$GITHUB_REPOSITORY" --dir published --clobber --pattern '*.json' --pattern '*.json.minisig'
+          again timeout 60 gh api "$repo/releases?per_page=30" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' > tags
+          grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' tags | sort -rV | head -3 > last
+          try() {
+            local tag="$1" commit go
+            commit="$(again timeout 60 gh api "$repo/commits/$tag" --jq .sha)" || return 1
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+            git -C vedette.git merge-base --is-ancestor "$commit" main || { echo "::warning::$tag is not on Vedette's main"; return 1; }
+            if [ "$commit" = "$VEDETTE_FEED_COMMIT" ] || ! git -C vedette.git merge-base --is-ancestor "$VEDETTE_FEED_COMMIT" "$commit"; then
+              echo "$tag is not newer than the pinned commit."
+              return 1
+            fi
+            go="$(curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://raw.githubusercontent.com/KNT048/vedette/$commit/go.mod" | sed -n 's/^go \([0-9.]*\)$/\1/p')" || return 1
+            [[ "$go" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || return 1
+            rm -rf tried && mkdir tried || return 1
+            again env GOBIN="$PWD/tried" timeout 240 go install "github.com/knt048/vedette/cmd/vedette-feed@${commit}" || return 1
+            cp -R published tried/base || return 1
+            timeout 60 tried/vedette-feed verify --drop-bad-pack --dir tried/base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY" || return 1
+            timeout 60 tried/vedette-feed review --base tried/base --carry --out tried/out --state tried/state --summary tried/review.md --cap-usd 0 || return 1
+            { echo "tag=$tag"; echo "commit=$commit"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
+          }
+          while IFS= read -r tag; do
+            if try "$tag" < /dev/null; then exit 0; fi
+            echo "$tag is not used."
+          done < last
+          echo "::warning::no tool of Vedette's last releases was taken; the pinned commit is used"
 
       - name: Choose the tool
         id: tool
         if: steps.due.outputs.due == 'true'
         env:
-          TRIED: ${{ steps.try.outcome }}
-          TAG: ${{ steps.latest.outputs.tag }}
-          COMMIT: ${{ steps.latest.outputs.commit }}
-          GO: ${{ steps.latest.outputs.go }}
+          TAG: ${{ steps.try.outputs.tag }}
+          COMMIT: ${{ steps.try.outputs.commit }}
+          GO: ${{ steps.try.outputs.go }}
         run: |
-          if [ "$TRIED" = success ]; then
+          if [ -n "$COMMIT" ] && [ -n "$GO" ]; then
             echo "Tool: Vedette $TAG ($COMMIT)." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            if [ -n "$COMMIT" ]; then echo "::warning::the tool of Vedette $TAG does not work here; the pinned commit is used"; fi
             COMMIT="$VEDETTE_FEED_COMMIT" GO="$GO_VERSION"
             echo "Tool: the pinned commit ($COMMIT)." | tee -a "$GITHUB_STEP_SUMMARY"
           fi

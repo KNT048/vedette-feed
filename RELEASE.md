@@ -36,10 +36,10 @@ the latest release. Its summary (released files, counts, cost, quarantined items
 - **Never remove `cve-pack.json` from the latest release**: new boxes read it there.
 - **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
   day's release; a later one ends in its first job when the latest release holds a pack of the day.
-- **The tool** is `cmd/vedette-feed` of Vedette's latest release, taken by the first job when its commit is on Vedette's main, is newer than
-  the commit pinned in the workflow, builds, and verifies the feed published now; otherwise the pinned commit is used, with a warning.
-  So a new Vedette release needs no change here: its fixes apply and the CVE pack is read by the readers its boxes run. Move the pin
-  only when a change of the tool cannot wait for a release.
+- **The tool** is `cmd/vedette-feed` of Vedette's latest release. The first job takes it when its commit is on Vedette's main and newer than
+  the commit pinned in the workflow, and when it builds, verifies the feed published now and reads it as a release does. Otherwise it
+  tries the two releases before, then uses the pinned commit, with a warning. So a new Vedette release needs no change here: its fixes
+  apply and the CVE pack is read by the readers its boxes run. Move the pin only when a change of the tool cannot wait for a release.
 - **A claim that a stricter rule no longer accepts** (its quote does not carry its versions) leaves the feed on the first run of the tool
   that has the rule, listed in the summary. A rule that would take away an abnormal share of the CVEs stops the run instead.
 - **The schedule stays on**: GitHub turns a schedule off after 60 days without activity, so every scheduled run turns it on again.
