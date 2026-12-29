@@ -199,6 +199,20 @@ is this product key". A box that receives it matches the same name without askin
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD.
 
+
+## Program names
+
+`names.json` (schema `vedette.names.v1`, signed like the other files) says which product of the CVE data a program is, for names
+no box's own code can tie to one. Each name stands in it as a salted SHA-256 of its cleaned publisher and name, so the list cannot
+be read; a name that can be guessed can still be looked up. The daily run makes it (`vedette-feed names`) from the public package
+names of `microsoft/winget-pkgs` (MIT) and from names boxes send, with an AI model; `names-ledger.jsonl.xz` beside it keeps every
+answer so that no name is asked twice.
+
+A box sends names to `POST /v1/submit-names` (schema `vedette.names.sealed.v1`) only as ciphertext: the list is sealed on the box
+for the run's public key and padded to one of three sizes, with no contributor id and no version. The relay checks shape and size
+and stores it as `names/YYYY/MM/DD/<hash>.json` on the `submissions` branch. Only the workflow holds the private key. The ledger
+knows a sent name only by a keyed hash.
+
 ## Layout
 
 | Path | What |

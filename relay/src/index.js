@@ -1,5 +1,7 @@
-// Vedette research feed relay: a Cloudflare Worker with two endpoints: POST /v1/submit (research claims) and
-// POST /v1/submit-identity (program-name identities, schema vedette.identity.v1, stored under identity/).
+// Vedette research feed relay: a Cloudflare Worker with three endpoints: POST /v1/submit (research claims),
+// POST /v1/submit-identity (program-name identities, schema vedette.identity.v1, stored under identity/) and
+// POST /v1/submit-names (sealed lists of program names, schema vedette.names.sealed.v1, stored under names/: ciphertext
+// only, with no contributor id).
 //
 // A box sends the results of its own CVE research (claims of what public pages state about products, schema
 // vedette.research.v2). The relay validates every claim as the box's reference code does, re-serialises only the
@@ -11,14 +13,17 @@
 
 import { MAX_BODY, checkSubmission, parseBody } from "./validate.js";
 import { validateIdentitySubmission } from "./identity.js";
+import { validateSealedNames } from "./names.js";
 
 const PATH = "/v1/submit";
 const IDENTITY_PATH = "/v1/submit-identity";
+const NAMES_PATH = "/v1/submit-names";
 // Each route has its own rate-limit key prefix, so identity posts never use up research slots, its own commit message and
 // its own top-level folder. The research aggregator reads only submissions/ and maintainer/; identity/ is outside both.
 const ROUTES = {
   [PATH]: { prefix: "rate:", message: "Add a research submission", folder: "submissions", check: checkSubmission, listKey: "claims" },
   [IDENTITY_PATH]: { prefix: "rate-identity:", message: "Add an identity submission", folder: "identity", check: validateIdentitySubmission, listKey: "items" },
+  [NAMES_PATH]: { prefix: "rate-names:", message: "Add a sealed list of names", folder: "names", check: validateSealedNames },
 };
 const DEFAULT_LIMIT = 4;
 const RATE_TTL_SECONDS = 2 * 24 * 60 * 60;
@@ -70,7 +75,8 @@ async function handle(request, env) {
   // (the free tier's daily write quota) refuses the submission, so the quota also bounds the commits.
   await env.RATE_KV.put(rateKey, String(used + 1), { expirationTtl: RATE_TTL_SECONDS });
 
-  const file = {
+  // A sealed list is stored as it came: it names no sender.
+  const file = result.file ?? {
     schema: body.schema,
     contributor: result.contributor,
     box_version: result.boxVersion,
@@ -80,7 +86,8 @@ async function handle(request, env) {
   // submission would cost about a millisecond more of the CPU budget and a third more bytes to hash and encode.
   const bytes = new TextEncoder().encode(JSON.stringify(file) + "\n");
   const digest = await sha256Hex(bytes);
-  const path = `${route.folder}/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${result.contributor}-${digest.slice(0, 8)}.json`;
+  const name = result.contributor ? `${result.contributor}-${digest.slice(0, 8)}` : digest.slice(0, 32);
+  const path = `${route.folder}/${day.slice(0, 4)}/${day.slice(5, 7)}/${day.slice(8, 10)}/${name}.json`;
   const ok = await writeFile(config, path, bytes, day, route.message);
   if (!ok) return json(503, { error: "the submission could not be stored; try again tomorrow" }, { "Retry-After": "86400" });
   return json(202, answer);
