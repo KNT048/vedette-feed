@@ -472,17 +472,6 @@ jobs:
           key: feed-readings-state-${{ github.run_id }}
           restore-keys: feed-readings-state-
 
-      # Some records name their maker's page in place of a version: the page step reads only an address the record itself gives,
-      # so it takes the references from the CVE Program's archive of the day. Without them the texts alone are read.
-      - name: Take the addresses the records give
-        if: steps.can.outputs.yes == 'true'
-        continue-on-error: true
-        timeout-minutes: 10
-        run: |
-          if { tool/vedette-feed 2>&1 || true; } | grep -q 'vedette-feed readings-refs '; then
-            tool/vedette-feed readings-refs --unread unread/unread.jsonl --out refs.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Read the records
         if: steps.can.outputs.yes == 'true'
         timeout-minutes: 28
@@ -491,7 +480,6 @@ jobs:
           ACCEPT: ${{ inputs.accept_readings }}
         run: |
           args=(--unread unread/unread.jsonl --base base --out readings --state readings-state --cap-usd "$READINGS_CAP_USD" --deadline 20m --max-new "$READINGS_MAX_NEW")
-          if [ -f refs.jsonl ]; then args+=(--refs refs.jsonl); fi
           if [ -f feed-main/cve-readings-withdrawn.txt ]; then args+=(--withdrawn feed-main/cve-readings-withdrawn.txt); fi
           if [ "$ACCEPT" = true ]; then args+=(--accept-bounds); fi
           set -o pipefail

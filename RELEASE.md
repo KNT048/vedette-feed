@@ -38,8 +38,8 @@ the latest release. Its summary (released files, counts, cost, quarantined items
 - **Never remove `cve-pack.json` from the latest release**: new boxes read it there.
 - **The CVE readings** (README, "The CVE readings") are read by a job of their own with the model's key and no signing key
   (`vedette-feed readings`, at most US$1 and 150 records a day, exploited and newest records first; the summary says how many wait).
-  Before it, `vedette-feed readings-refs` takes the addresses the records give from the CVE Program's archive, for the records that
-  name their maker's page in place of a version. It can fail, be late or be missing without
+  The list the pack job writes carries each record's references, for the records that name their maker's page in place of a
+  version. It can fail, be late or be missing without
   holding the release, which then carries the readings and ledger before it. A run that would lose many readings, name an abnormal
   number of new products of one maker or disagree with NVD too often keeps them back and says so in its summary; after looking at why,
   run the workflow by hand with `accept_readings`. To take a reading out, add its CVE ID to `cve-readings-withdrawn.txt`.
