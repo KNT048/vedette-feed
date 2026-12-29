@@ -81,3 +81,11 @@ test("the CVE readings go with their ledger and their terms", (t) => {
   const got = assets(plan, dir, "PACK", "READINGS").map((p) => basename(p));
   assert.deepEqual(got, [...FEED, "cve-readings.json", "cve-readings.json.minisig", "cve-readings-ledger.jsonl.xz", "READINGS"]);
 });
+
+test("the program names go with their ledger and their terms", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "publish-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plan = { files: ["research.json", "names.json"], assets: ["names-ledger.jsonl.xz"], parts: [] };
+  const got = assets(plan, dir, "PACK", "READINGS", "NAMES").map((p) => basename(p));
+  assert.deepEqual(got, [...FEED, "names.json", "names.json.minisig", "names-ledger.jsonl.xz", "NAMES"]);
+});

@@ -222,7 +222,10 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 no box's own code can tie to one. Each name stands in it as a salted SHA-256 of its cleaned publisher and name, so the list cannot
 be read; a name that can be guessed can still be looked up. The daily run makes it (`vedette-feed names`) from the public package
 names of `microsoft/winget-pkgs` (MIT) and from names boxes send, with an AI model; `names-ledger.jsonl.xz` beside it keeps every
-answer so that no name is asked twice.
+answer so that no name is asked twice. `seed/names-ledger.jsonl.xz` starts the first run. A tie that would open findings is
+published as the product itself only when the maker shows in the program too; [NOTICE-NAMES.txt](NOTICE-NAMES.txt) goes with
+both files. The answers that hold only public words of the product also pass into the identity feed, checked, held and reviewed like
+what boxes send.
 
 A box sends names to `POST /v1/submit-names` (schema `vedette.names.sealed.v1`) only as ciphertext: the list is sealed on the box
 for the run's public key and padded to one of three sizes, with no contributor id and no version. The relay checks shape and size
@@ -237,7 +240,7 @@ knows a sent name only by a keyed hash.
 | `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) and `cve-readings.json` (with its ledger and `NOTICE-CVE-READINGS.txt`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
+| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) `cve-readings.json` (with its ledger and `NOTICE-CVE-READINGS.txt`) and `names.json` (with its ledger and `NOTICE-NAMES.txt`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
 | `feed-releases` branch | The commit each daily release points at: the released files under `feed/` and the review summary |
 | `testdata/research-feed.json` | A released research feed, for the statement script's test |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
@@ -245,6 +248,7 @@ knows a sent name only by a keyed hash.
 | `scripts/publish-release.mjs` | Publishes the day's release; without the new CVE pack when its parts cannot be uploaded |
 | `scripts/prune-pack-parts.mjs` | Deletes the CVE pack's data parts from releases older than 30 days |
 | `NOTICE-CVE-READINGS.txt` | The terms of the CVE readings and their ledger; published beside them |
+| `NOTICE-NAMES.txt` | The terms of the program names and their ledger; published beside them |
 | `NOTICE-CVE-PACK.txt` | The terms of the records in the CVE pack; published beside it |
 | `.github/workflows/release.yml` | The daily release: fetch, build the CVE pack, aggregate, review, sign, publish, check what boxes download |
 | `.github/workflows/aggregate.yml` | By hand only: turns submissions and the maintainer's files into a proposed feed on the `feed-update` branch |
@@ -329,7 +333,7 @@ written, normalisation and GitHub failures.
 
 ## Licence
 
-The feed data (the release files except the CVE pack and the CVE readings, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
+The feed data (the release files except the CVE pack, the CVE readings and the program names' ledger, `testdata/` and the files on the `submissions` branch) is dedicated to the public domain
 under [CC0 1.0](LICENSE-DATA): it is a list of facts about software, meant to be reused anywhere without
 conditions, like the vulnerability catalogues it builds on. Each quote is a short excerpt of the public page whose
 address accompanies it, included as a citation; the page's own terms still apply to it.
@@ -342,5 +346,8 @@ This product uses the NVD API but is not endorsed or certified by the NVD.
 The **CVE readings** and their ledger are not under CC0 either: an AI model made the readings from records of the CVE Program, and the
 ledger holds those records' text, © The MITRE Corporation, under the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse).
 Whoever passes them on must keep what [NOTICE-CVE-READINGS.txt](NOTICE-CVE-READINGS.txt) holds.
+
+The program names' ledger holds package identifiers of `microsoft/winget-pkgs` (MIT): whoever passes it on must keep what
+[NOTICE-NAMES.txt](NOTICE-NAMES.txt) holds.
 
 The code (`relay/`, `scripts/`, `.github/`) is licensed under the [Apache License 2.0](LICENSE), as Vedette is.
