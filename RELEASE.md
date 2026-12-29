@@ -15,6 +15,8 @@ the latest release. Its summary (released files, counts, cost, quarantined items
   cannot withdraw a published fact.
 - The **OpenJDK facts** are never built here (openjdk.org allows no automated access): each release carries the signed
   `openjdk.json` of the release before it. A new one is released by hand (below), and the next daily run carries it on.
+- The **Office update facts** (`channel-builds.json`) are built with the bulletin facts, from Microsoft's public update notes
+  (README, "Office update facts").
 - A file that would take away an abnormal share of the facts of the release before it is not published (the signed one is carried),
   and boxes hold a release that would close an abnormal share of their open findings at once.
 - The **CVE pack** is built every day by a job of its own that has no secret (`vedette-feed pack-build`; README, "The CVE pack"),

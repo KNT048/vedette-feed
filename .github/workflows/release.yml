@@ -660,7 +660,7 @@ jobs:
         run: |
           mkdir -p run feed-submissions/submissions feed-submissions/identity
           # the aggregator starts from the latest release's files (it counts their versions on and keeps them when its step fails)
-          for f in research.json identity.json bulletins.json advisories.json; do
+          for f in research.json identity.json bulletins.json advisories.json channel-builds.json; do
             if [ -f "base/$f" ]; then cp "base/$f" "run/$f"; fi
           done
           rc=0

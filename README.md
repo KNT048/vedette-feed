@@ -45,6 +45,19 @@ Enterprise Linux's `java-17-openjdk`) keep their distribution's data.
   it only while one of its devices runs Java, verifies the signature before reading it, and refuses a version older than the one it
   applied.
 
+## Office update facts
+
+`channel-builds.json` in each release (schema `vedette.channel-builds.v1`) carries the facts of Microsoft's security update notes
+for Microsoft 365 Apps and Office
+(<https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates>): for each dated entry the lowest fixed build
+of every release line and the CVE ids listed. Only dates, build numbers, CVE ids and the page's address are kept, none of its text.
+
+- The page is asked for once a run, and sent again only if it changed. A page that reads as no entry never replaces the saved one,
+  and an entry the page no longer lists stays in the file.
+- The release key or the feed key signs a statement of its own for the file (beginning `vedette channel build facts v1`). A box
+  downloads it only while one of its devices runs Office, verifies the signature before reading it, and refuses a version older
+  than the one it applied. A box never reads Microsoft's page.
+
 ## The CVE pack
 
 A new Vedette box needs NVD's and the CVE Program's records of the last ten years before it can check a device. Each release
@@ -234,7 +247,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 | `testdata/claim-vectors.json` | Shared validation vectors: each claim with the verdict both implementations must give |
 | `testdata/relay-files/` | Files exactly as the relay writes them, laid out like the `submissions` directory, for the aggregator's tests |
 | `testdata/version-vectors.json` | Canonical version bounds per scheme, which the aggregator applies (the relay checks only a bound's format) |
-| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) and `cve-readings.json` (with its ledger and `NOTICE-CVE-READINGS.txt`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
+| Releases | The current feed files, each with its `.minisig`: `research.json` (schema `vedette.research.feed.v2`), `advisories.json`, `bulletins.json`, `channel-builds.json` (schema `vedette.channel-builds.v1`), `openjdk.json` (schema `vedette.openjdk.v1`) and, once published, `identity.json` (schema `vedette.identity.feed.v1`) and `cve-readings.json` (with its ledger and `NOTICE-CVE-READINGS.txt`); the CVE pack: `cve-pack.json` (schema `vedette.cvepack.v1`), its two parts in the release it names, and `NOTICE-CVE-PACK.txt` |
 | `feed-releases` branch | The commit each daily release points at: the released files under `feed/` and the review summary |
 | `testdata/research-feed.json` | A released research feed, for the statement script's test |
 | `scripts/statement.mjs` | Prints the statement the release key signs for a feed file (research or identity) |
