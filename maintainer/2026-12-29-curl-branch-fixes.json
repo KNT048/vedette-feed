@@ -1,0 +1,197 @@
+{
+  "schema": "vedette.research.withdrawal.v2",
+  "withdrawals": [
+    {
+      "claim": {
+        "cve": "CVE-2026-111482",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.14.4",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111482",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.16.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111482",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.20.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111878",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.14.4",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111878",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.16.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111878",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.20.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111951",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.14.4",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111951",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.16.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-111951",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.20.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-124334",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.14.4",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-124334",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.16.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    },
+    {
+      "claim": {
+        "cve": "CVE-2026-124334",
+        "product": {
+          "cpe": "cpe:2.3:a:haxx:curl"
+        },
+        "scheme": "dotted/1",
+        "scope": "range",
+        "status": "affected",
+        "introduced": "0",
+        "fixed": "8.20.3",
+        "last_affected": ""
+      },
+      "reason": "The page lists the fix of one curl branch as not affected; it does not say that every earlier release is affected.",
+      "withdrawn_at": "2026-12-29"
+    }
+  ]
+}
