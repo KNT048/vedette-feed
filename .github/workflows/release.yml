@@ -863,16 +863,18 @@ jobs:
           echo "VERSION=$(jq -r '.version // ""' out/plan.json)" >> "$GITHUB_ENV"
           cp inputs.sum state/last-inputs.sum
 
-      # A tool of an older release (the fallback of the first job) does not know a file a paid step makes and would leave it out of the
-      # release: boxes would lose it and the ledger of what was paid for would be gone. Such a file is carried as it is.
-      - name: Keep the paid files of the release before
+      # A tool of an older release (the fallback of the first job) does not know a file a later one makes and would leave it out of the
+      # release: boxes would lose it, and with it the ledger of what was paid for. Such a file is carried as it is, with its signature.
+      - name: Keep the files this tool does not know
         if: env.RELEASE == 'true'
         run: |
-          for pair in cve-readings.json:cve-readings-ledger.jsonl.xz names.json:names-ledger.jsonl.xz; do
-            file="${pair%%:*}" ledger="${pair##*:}"
-            [ -f "base/$file" ] || continue
+          shopt -s nullglob
+          for path in base/*.json; do
+            file="${path#base/}" ledger="$(basename "$path" .json)-ledger.jsonl.xz"
+            # review itself decides about the CVE pack: one it leaves out does not read
+            if [ "$file" = cve-pack.json ] || [ ! -f "$path.minisig" ]; then continue; fi
             if jq -e --arg f "$file" '.files | index($f)' out/plan.json > /dev/null; then continue; fi
-            cp "base/$file" "base/$file.minisig" out/
+            cp "$path" "$path.minisig" out/
             assets='[]'
             if [ -f "base/$ledger" ]; then
               cp "base/$ledger" out/
