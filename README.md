@@ -66,7 +66,8 @@ offers them ready to load, so a box does not spend its first quarter of an hour 
 
 Many CVE records state their affected versions only in words ("versions before 2.3"), which no box can compare. A job of the daily
 workflow reads each such record once with an AI model (`claude-haiku-5-5`, at most US$1 a day) and publishes what the record's own
-text states:
+text states. Records that other data already covers are not read: a Linux distribution's own, Microsoft's and Juniper's own products,
+and chips' and phones' platform lists.
 
 - `cve-readings.json` (schema `vedette.cve-readings.v1`) and its `.minisig`: for each CVE the products and affected version ranges.
   Code checks every answer before it is published: each product and version must stand in the record's text, and a reading only says
