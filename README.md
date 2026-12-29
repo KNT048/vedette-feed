@@ -65,12 +65,23 @@ offers them ready to load, so a box does not spend its first quarter of an hour 
 ## The CVE readings
 
 Many CVE records state their affected versions only in words ("versions before 2.3"), which no box can compare. A job of the daily
-workflow reads each such record once with an AI model (`claude-haiku-5-5`, at most US$1 a day) and publishes what the record's own
-text states. Records that other data already covers are not read: a Linux distribution's own, Microsoft's and Juniper's own products,
-and chips' and phones' platform lists.
+workflow reads each such record once with an AI model (`claude-haiku-5-5`, at most US$1 and 150 records a day, exploited and newest
+first) and publishes what the record's own text states. Records that other data already covers are not read: a Linux distribution's
+own, Microsoft's and Juniper's own products, chips' and phones' platform lists, packages of a language's registry only, and records
+that say every version is affected.
 
-- `cve-readings.json` (schema `vedette.cve-readings.v1`) and its `.minisig`: for each CVE the products and affected version ranges.
-  Code checks every answer before it is published: each product and version must stand in the record's text, and a reading only says
+Some records name their maker's page where the version should stand ("See references", a link). The same job reads that page:
+
+- Only an address the record itself gives, over HTTPS, to public addresses only, every redirect checked, robots.txt honoured, one
+  request a second a host. Not a PDF, not a page that needs a script, not a page anyone can write on.
+- Not a site whose terms forbid automated reading; the list, with the reason beside each name, is in
+  `cmd/vedette-feed/readings_pages.go` of the Vedette repository.
+- A page is read once, and looked at again 7 and 30 days later. Nothing of it is published but its address, a hash of its text, and
+  for each version the line of at most 200 characters that states it.
+
+- `cve-readings.json` (schema `vedette.cve-readings.v1`) and its `.minisig`: for each CVE the products and affected version ranges,
+  and the page's address when they were read from one. Code checks every answer before it is published: each product and version
+  must stand in the record's text or on the page, and a reading only says
   "affected", never "not affected". A box labels what it takes from them as read by AI.
 - `cve-readings-ledger.jsonl.xz`: every answer with the text it was given, so no record is read twice. The signed file names its
   SHA-256. Boxes do not download it.
