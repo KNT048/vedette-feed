@@ -2,7 +2,7 @@
 
 The feed is released **once a day by the workflow `.github/workflows/release.yml`**, with no person in the loop. It fetches the
 sources (a document saved before is never fetched or read again), reads no page again when nothing changed, builds the feeds with
-`cmd/vedette-feed` of a pinned Vedette commit, reviews what boxes submitted (deterministic checks, then one quick trust check per new
+`cmd/vedette-feed` of Vedette's latest release, reviews what boxes submitted (deterministic checks, then one quick trust check per new
 item by `claude-sonnet-5-5` that can only quarantine, at most US$2 a day), signs the files with the **feed key** and publishes them as
 the latest release. Its summary (released files, counts, cost, quarantined items) is the run's summary and `SUMMARY.md`.
 
@@ -36,6 +36,13 @@ the latest release. Its summary (released files, counts, cost, quarantined items
 - **Never remove `cve-pack.json` from the latest release**: new boxes read it there.
 - **The schedule** has four slots a day, because GitHub starts scheduled runs hours late and drops many. The first that runs makes the
   day's release; a later one ends in its first job when the latest release holds a pack of the day.
+- **The tool** is `cmd/vedette-feed` of Vedette's latest release, taken by the first job when its commit is on Vedette's main, is newer than
+  the commit pinned in the workflow, builds, and verifies the feed published now; otherwise the pinned commit is used, with a warning.
+  So a new Vedette release needs no change here: its fixes apply and the CVE pack is read by the readers its boxes run. Move the pin
+  only when a change of the tool cannot wait for a release.
+- **A claim that a stricter rule no longer accepts** (its quote does not carry its versions) leaves the feed on the first run of the tool
+  that has the rule, listed in the summary. A rule that would take away an abnormal share of the CVEs stops the run instead.
+- **The schedule stays on**: GitHub turns a schedule off after 60 days without activity, so every scheduled run turns it on again.
 - **To stop the releases**, set `FEED_DAILY_RELEASE` to anything but `on` (Settings → Secrets and variables → Actions → Variables).
 
 What a box checks, in this order:

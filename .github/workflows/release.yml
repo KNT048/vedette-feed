@@ -47,9 +47,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator): it must
-  # be a commit of Vedette's main (the first step refuses any other), so the code that holds the signing key is the reviewed code.
-  # Bump GO_VERSION with it to the go line of that commit's go.mod.
+  # The oldest commit of the Vedette repository whose cmd/vedette-feed this workflow runs (review, sign, verify and the aggregator).
+  # Each run takes the commit of Vedette's latest release instead when that is newer and works (the first job): the CVE pack is then
+  # read by the readers the boxes run, and a fix of the tool arrives with the release that ships it, with no change here. Either must be
+  # a commit of Vedette's main, so the code that holds the signing key is the reviewed code. GO_VERSION is the go line of this commit's
+  # go.mod; a newer commit's own is read from it.
   VEDETTE_FEED_COMMIT: "e615078a991fead2878fc545db0efa105dbfddc4"
   GO_VERSION: "1.26.12"
   # The public keys a box trusts for the feed files: the Vedette release keys (in use and backup; older releases are signed with
@@ -62,17 +64,35 @@ env:
   KEV_URL: "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
 
 jobs:
-  # Everything that can stop the run is checked first, in seconds, before an hour of fetching: the pin, the secrets and the branch
-  # the release commit goes to.
+  # GitHub turns a schedule off after 60 days without activity in the repository, and does not say what counts as activity: every
+  # scheduled run turns this workflow on again, so the feed goes on while nobody touches the repository.
+  keep-on:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # enable this workflow
+    steps:
+      - name: Keep the schedule on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/enable" \
+            || echo "::warning::the schedule could not be renewed; GitHub turns it off after 60 days without activity"
+
+  # Everything that can stop the run is checked first, in a few minutes, before an hour of fetching: the tool, the secrets and the
+  # branch the release commit goes to.
   preflight:
     if: github.ref == 'refs/heads/main' && (vars.FEED_DAILY_RELEASE == 'on' || inputs.dry_run)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     environment: feed-release
     permissions:
       contents: read
     outputs:
       due: ${{ steps.due.outputs.due }}
+      commit: ${{ steps.tool.outputs.commit }}
+      go: ${{ steps.tool.outputs.go }}
     steps:
       - name: End a scheduled run when today's release is out
         id: due
@@ -85,7 +105,7 @@ jobs:
           fi
           echo "due=$due" >> "$GITHUB_OUTPUT"
 
-      - name: Check the pin, the secrets and the release branch
+      - name: Check the pinned commit, the secrets and the release branch
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY != '' }}
@@ -95,10 +115,15 @@ jobs:
             echo "::error::VEDETTE_FEED_COMMIT is not a commit"
             exit 1
           fi
-          # the pinned commit must be on Vedette's main: main is the same as it or ahead of it
-          status="$(gh api "repos/KNT048/vedette/compare/${VEDETTE_FEED_COMMIT}...main" --jq .status)"
-          if [ "$status" != identical ] && [ "$status" != ahead ]; then
-            echo "::error::VEDETTE_FEED_COMMIT is not a commit of Vedette's main (compare: $status)"
+          # The pinned commit must be on Vedette's main. Asked of git, with the history alone (no files): GitHub's compare API answers
+          # 422 once the changes between two commits are large, which would stop every release as main moves on.
+          for wait in 10 30 60 0; do
+            rm -rf vedette.git
+            if git clone --quiet --bare --single-branch --branch main --filter=tree:0 https://github.com/KNT048/vedette.git vedette.git; then break; fi
+            sleep "$wait"
+          done
+          if ! git -C vedette.git merge-base --is-ancestor "$VEDETTE_FEED_COMMIT" main; then
+            echo "::error::VEDETTE_FEED_COMMIT is not a commit of Vedette's main"
             exit 1
           fi
           [ "$HAS_SIGNING_KEY" = true ] || { echo "::error::the feed-release environment has no FEED_SIGNING_KEY"; exit 1; }
@@ -110,6 +135,68 @@ jobs:
             exit 1
           fi
 
+      # Nothing here can stop the run: whatever fails, the commit pinned above is used.
+      - name: Look at Vedette's latest release
+        id: latest
+        if: steps.due.outputs.due == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo=repos/KNT048/vedette
+          tag="$(gh api "$repo/releases/latest" --jq .tag_name)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::warning::the latest Vedette release is $tag: not a version"; exit 1; }
+          commit="$(gh api "$repo/commits/$tag" --jq .sha)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          if ! git -C vedette.git merge-base --is-ancestor "$commit" main; then echo "::warning::$tag is not on Vedette's main"; exit 1; fi
+          if [ "$commit" = "$VEDETTE_FEED_COMMIT" ] || ! git -C vedette.git merge-base --is-ancestor "$VEDETTE_FEED_COMMIT" "$commit"; then
+            echo "$tag is not newer than the pinned commit."
+            exit 0
+          fi
+          go="$(curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://raw.githubusercontent.com/KNT048/vedette/$commit/go.mod" | sed -n 's/^go \([0-9.]*\)$/\1/p')"
+          [[ "$go" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          { echo "tag=$tag"; echo "commit=$commit"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: setup
+        if: steps.latest.outputs.commit != ''
+        continue-on-error: true
+        with:
+          go-version: ${{ steps.latest.outputs.go }}
+          cache: false
+
+      # The release's tool is taken only when it builds and reads the feed published now.
+      - name: Try the tool of Vedette's latest release
+        id: try
+        if: steps.latest.outputs.commit != '' && steps.setup.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.latest.outputs.commit }}
+        run: |
+          GOBIN="$PWD/tool" go install "github.com/knt048/vedette/cmd/vedette-feed@${COMMIT}"
+          mkdir published
+          gh release download --repo "$GITHUB_REPOSITORY" --dir published --pattern '*.json' --pattern '*.json.minisig'
+          tool/vedette-feed verify --drop-bad-pack --dir published --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
+
+      - name: Choose the tool
+        id: tool
+        if: steps.due.outputs.due == 'true'
+        env:
+          TRIED: ${{ steps.try.outcome }}
+          TAG: ${{ steps.latest.outputs.tag }}
+          COMMIT: ${{ steps.latest.outputs.commit }}
+          GO: ${{ steps.latest.outputs.go }}
+        run: |
+          if [ "$TRIED" = success ]; then
+            echo "Tool: Vedette $TAG ($COMMIT)." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            if [ -n "$COMMIT" ]; then echo "::warning::the tool of Vedette $TAG does not work here; the pinned commit is used"; fi
+            COMMIT="$VEDETTE_FEED_COMMIT" GO="$GO_VERSION"
+            echo "Tool: the pinned commit ($COMMIT)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          { echo "commit=$COMMIT"; echo "go=$GO"; } >> "$GITHUB_OUTPUT"
+
   # One job per host, side by side: the fetchers pause a second between requests to a host, so the run takes as long as the
   # largest source rather than the sum of all. No secret reaches these jobs. Each starts from the saved state, fetches its own
   # sources only and hands over its own directory; a job that fails or runs out of time hands over what it saved.
@@ -120,6 +207,9 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 40 }}
     permissions:
       contents: read
+    env: # the tool the first job chose
+      VEDETTE_FEED_COMMIT: ${{ needs.preflight.outputs.commit }}
+      GO_VERSION: ${{ needs.preflight.outputs.go }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,7 +251,7 @@ jobs:
           MAX_DOCS: ${{ github.event_name == 'workflow_dispatch' && '5000' || '500' }}
         run: |
           mkdir -p state/bulletins state/advisories
-          curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
           jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
           # one deadline for the whole job (two sources on one host share it); timeout ends a fetcher with a signal it handles:
           # it writes its index of what it saved and exits
@@ -215,6 +305,9 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env: # the tool the first job chose
+      VEDETTE_FEED_COMMIT: ${{ needs.preflight.outputs.commit }}
+      GO_VERSION: ${{ needs.preflight.outputs.go }}
     steps:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -269,6 +362,9 @@ jobs:
     environment: feed-release
     permissions:
       contents: write # push the release commit to the feed-releases branch and publish the release
+    env: # the tool the first job chose
+      VEDETTE_FEED_COMMIT: ${{ needs.preflight.outputs.commit }}
+      GO_VERSION: ${{ needs.preflight.outputs.go }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -361,7 +457,7 @@ jobs:
       - name: Merge the fetched documents into the state
         run: |
           mkdir -p state/bulletins state/advisories
-          curl -fsSL --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 --max-time 120 --max-filesize 67108864 -o kev.json "$KEV_URL"
           jq -e '.vulnerabilities | length > 1000' kev.json > /dev/null
           shopt -s nullglob
           for t in fetched/fetched-*.tgz; do

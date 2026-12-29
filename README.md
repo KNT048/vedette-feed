@@ -20,8 +20,7 @@ could not settle is not sent.
    feed key (which signs feed files only, never software) and publishes them as the latest release. The release commit
    goes to the `feed-releases` branch; `main` holds no feed files. The same run builds the CVE pack (below). GitHub starts
    scheduled runs late and drops some, so the workflow has four slots a day and the first that runs makes the day's release.
-   GitHub turns the schedule off after 60 days without
-   activity in the repository; turn it on again in the Actions tab.
+   GitHub turns a schedule off after 60 days without activity in the repository; every scheduled run turns it on again.
 4. Boxes download the files from `releases/latest/download/` with their `.minisig` signatures, verify each with the
    keys built into Vedette (the feed key or a Vedette release key), and only then read them.
 5. A release by hand, signed with the Vedette release key on the maintainer's machine, stays possible: see
@@ -142,7 +141,7 @@ and the day.
 
 ### Defences against bad data
 
-The aggregator is `cmd/vedette-feed` in the Vedette repository, pinned by commit in the workflow. It reads every
+The aggregator is `cmd/vedette-feed` in the Vedette repository, at the commit of Vedette's latest release (RELEASE.md). It reads every
 submission strictly (exact field names, the box's own validation), fetches each cited page from GitHub's runners
 (HTTPS, public addresses only, every redirect checked, size and time caps, a few pages per registrable domain per run)
 and checks the quote with the same code a box uses.
@@ -157,7 +156,8 @@ and checks the quote with the same code a box uses.
   Pages anyone can write (issue trackers, bug and ticket systems, mailing list archives, forums, blogs, free hosting
   subdomains) never count.
 - Claims that contradict each other (the same versions both affected and unaffected) are held back and listed. A
-  reviewed claim is never removed or replaced by a run, except by the maintainer's withdrawal.
+  reviewed claim is never removed or replaced by a run, except by the maintainer's withdrawal or when a stricter rule
+  no longer accepts its quote as evidence for its versions.
 - `maintainer/` on the `submissions` branch is the feed maintainer's own directory; the relay never writes there. It
   holds withdrawal files only, of schema `vedette.research.withdrawal.v2`: a list of withdrawals, each the fact as
   published (`claim`), a `reason` and `withdrawn_at` (a date, at most the run's UTC day plus one). The fact leaves the
