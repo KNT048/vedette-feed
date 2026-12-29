@@ -448,7 +448,18 @@ jobs:
           if [ -f base/cve-readings.json ]; then
             tool/vedette-feed verify --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
           fi
-          take cve-readings-ledger.jsonl.xz # after the check: what was paid for is read even when it is not the one the file names
+          # after the check: what was paid for is read even when it is not the one the file names. The newest release that has the
+          # ledger is taken (one may have gone out without it). One that is there and cannot be had fails this job, which leaves
+          # the release as it was and asks nothing: an older ledger or the seed would have answers paid for twice.
+          retry() { for wait in 5 15 45 0; do if "$@"; then return 0; fi; sleep "$wait"; done; return 1; }
+          tags="$(retry gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')"
+          for tag in $(sort -rV <<< "$tags"); do
+            names="$(retry gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            if grep -qxF cve-readings-ledger.jsonl.xz <<< "$names"; then
+              retry gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir base --pattern cve-readings-ledger.jsonl.xz --clobber
+              break
+            fi
+          done
           if [ ! -f base/cve-readings-ledger.jsonl.xz ] && [ -f feed-main/seed/cve-readings-ledger.jsonl.xz ]; then
             cp feed-main/seed/cve-readings-ledger.jsonl.xz base/
           fi
@@ -718,9 +729,15 @@ jobs:
           # does not verify stops the run. What this run publishes is verified without that option.
           tool/vedette-feed verify --drop-bad-pack --dir base --pubkey "$RELEASE_KEY" --pubkey "$RELEASE_BACKUP_KEY" --pubkey "$FEED_KEY"
           # the ledgers of the CVE readings and the program names, carried with them; taken after the check of the signed files, so
-          # they cannot stop the run
+          # they cannot stop the run. One that the release has and that cannot be had is said loudly: this release then goes
+          # without it, and the next reading takes it from the release that has it.
+          retry() { for wait in 5 15 45 0; do if "$@"; then return 0; fi; sleep "$wait"; done; return 1; }
+          have="$(retry gh release view "$latest" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')" \
+            || { have=""; echo "::warning::the assets of $latest could not be listed: its ledgers are not carried"; }
           for ledger in cve-readings-ledger.jsonl.xz names-ledger.jsonl.xz; do
-            gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern "$ledger" || echo "No $ledger in $latest."
+            grep -qxF "$ledger" <<< "$have" || continue
+            retry gh release download "$latest" --repo "$GITHUB_REPOSITORY" --dir base --pattern "$ledger" --clobber \
+              || echo "::warning::$ledger of $latest could not be taken: this release goes without it"
           done
           echo "BASE_TAG=$latest" >> "$GITHUB_ENV"
 
