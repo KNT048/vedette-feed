@@ -4,14 +4,17 @@ Vedette boxes research which product versions a CVE affects: they read the publi
 that states the versions and check that the quote is really on the page. This repository shares those results
 between boxes, so that a box can use another box's checked reading of a product instead of researching it again.
 
-Everything shared is a claim about a product: what a public page states about a CVE, never anything about the box
-or the network that produced it. The feed carries only what a box's own research read on a page: a CVE a box
-could not settle is not sent.
+A research claim is about a product: what a public page states about a CVE, never anything about the box or the
+network that produced it. The research feed carries only what a box's own research read on a page: a CVE a box could
+not settle is not sent. Boxes also share which public product a program's name stands for ("The identity file"), and
+send the names of installed programs they cannot place, sealed so that only the daily run can read them
+("Program names").
 
 ## How it works
 
-1. A box sends at most one submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of research
-   claims, each what one public page states about one CVE and one product, with a verbatim quote.
+1. A box sends at most one research submission a day to the **relay** (`relay/`, a Cloudflare Worker): a list of
+   claims, each what one public page states about one CVE and one product, with a verbatim quote. Identifications and
+   sealed names go to the same Worker by routes of their own, each at most once a day.
 2. The relay validates every claim with the same rules as the box, keeps only the known fields and writes the
    accepted ones as one JSON file to the `submissions` branch of this repository.
 3. The **daily release** workflow (`.github/workflows/release.yml`) runs once a day and reads everything on
@@ -253,8 +256,8 @@ what boxes send.
 
 A box sends names to `POST /v1/submit-names` (schema `vedette.names.sealed.v1`) only as ciphertext: the list is sealed on the box
 for the run's public key and padded to one of three sizes, with no contributor id and no version. The relay checks shape and size
-and stores it as `names/YYYY/MM/DD/<hash>.json` on the `submissions` branch. Only the workflow holds the private key. The ledger
-knows a sent name only by a keyed hash.
+and stores it as `names/YYYY/MM/DD/<hash>.json` on the `submissions` branch. Only the workflow holds the private key. Until a
+sent name is placed, the ledger knows it only by a keyed hash.
 
 ## Layout
 
@@ -280,7 +283,8 @@ knows a sent name only by a keyed hash.
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
-files under `maintainer/YYYY/MM/DD/`. Identity submissions are under `identity/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2` (research) or `vedette identity feed v1` (identity).
+files under `maintainer/YYYY/MM/DD/`. Identity submissions are under `identity/YYYY/MM/DD/`. Sealed lists of program names are under
+`names/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2` (research) or `vedette identity feed v1` (identity).
 
 ## Running the relay
 
@@ -319,7 +323,8 @@ npx wrangler@4.169.0 deploy
 
 The relay is then at `https://vedette-feed-relay.<account subdomain>.workers.dev/v1/submit` (or a custom domain
 added in the Cloudflare dashboard). Its base address, without `/v1/submit`, is what an administrator enters as the
-relay address in Vedette. The identity route is the same host at `/v1/submit-identity`. Logs and traces are off in `wrangler.toml`; keep them off.
+relay address in Vedette. The identity route is the same host at `/v1/submit-identity`, the route for sealed program
+names at `/v1/submit-names`. Logs and traces are off in `wrangler.toml`; keep them off.
 
 To try it, a box-shaped request (expect `202` and a new file on `submissions`):
 
