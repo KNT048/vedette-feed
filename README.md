@@ -256,8 +256,8 @@ what boxes send.
 
 A box sends names to `POST /v1/submit-names` (schema `vedette.names.sealed.v1`) only as ciphertext: the list is sealed on the box
 for the run's public key and padded to one of three sizes, with no contributor id and no version. The relay checks shape and size
-and stores it as `names/YYYY/MM/DD/<hash>.json` on the `submissions` branch. Only the workflow holds the private key. The ledger
-knows a sent name only by a keyed hash.
+and stores it as `names/YYYY/MM/DD/<hash>.json` on the `submissions` branch. Only the workflow holds the private key. Until a
+sent name is placed, the ledger knows it only by a keyed hash.
 
 ## Layout
 
@@ -283,7 +283,8 @@ knows a sent name only by a keyed hash.
 
 The `submissions` branch holds one file per accepted submission, compact JSON on one line, at
 `submissions/YYYY/MM/DD/<contributor>-<first 8 hex digits of the file's SHA-256>.json`, and the maintainer's own
-files under `maintainer/YYYY/MM/DD/`. Identity submissions are under `identity/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2` (research) or `vedette identity feed v1` (identity).
+files under `maintainer/YYYY/MM/DD/`. Identity submissions are under `identity/YYYY/MM/DD/`. Sealed lists of program names are under
+`names/YYYY/MM/DD/`. The statement the release key signs begins with `vedette research feed v2` (research) or `vedette identity feed v1` (identity).
 
 ## Running the relay
 
