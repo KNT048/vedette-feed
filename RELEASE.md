@@ -169,6 +169,18 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/
   https://<relay host>/v1/submit              # 400
 ```
 
+## Deploying the relay route for program names
+
+The route for sealed names (`POST /v1/submit-names`) ships with the same Worker, bindings and secrets: deploy as above,
+from a clean checkout of `main`. The relay is deployed before a Vedette release sends a list it does not know yet (a new
+size or schema): a box takes a 400 as the end of those names and never sends them again. Check it: an empty body must be
+refused with 400. A 404 means an older Worker still answers; boxes then offer their names again the next day.
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' --data '{}' \
+  https://<relay host>/v1/submit-names        # 400
+```
+
 ## Releasing the identity feed
 
 The identity feed is `identity.json`, proposed by the same workflow on the same `feed-update` branch as the

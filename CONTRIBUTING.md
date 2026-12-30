@@ -1,7 +1,7 @@
 # Contributing
 
-The feed carries only research Vedette boxes settled and send through the relay, and the maintainer's withdrawals. It takes no
-data by pull request.
+The feed is built from what Vedette boxes send through the relay, from public sources the daily workflow reads, and from the
+maintainer's withdrawals. It takes no data by pull request.
 
 - **A wrong claim in the released feed:** open an issue naming the claim (its CVE, product and cited page) and why it is wrong. The
   maintainer checks it and, when it is wrong, withdraws it (README, "Defences against bad data").
